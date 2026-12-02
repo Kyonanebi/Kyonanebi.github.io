@@ -1,8 +1,1595 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GFL2 Height Chart</title>
+<style>
+:root {
+	/* general */
+	--version: "GL";
+	--offset-display: true;
+	--grid-display: true;
+	--height-display: true;
+	--label-display: true;
+	--spacing-global: 140px;
+	--spacing-global-min: 100px;
+	--spacing-global-max: 500px;
+	--spacing-img-min: 100px;
+	--rotation-max: 8;
+	--rotation-global: 1;
+	--zoom-min: -2;
+	--zoom-max: 5;
+	--format: "cm";
+	--px-per-cm: 3.491;
+	--zero-y: 700px;
+	--image-offset-y: 35.12px;
+	--image-scale: 0.2;
+
+	/* grid */
+	--grid-cm: 20;
+	--grid-thickness: 0.5px;
+
+	/* height display */
+	--height-line-width: 90px;
+	--height-line-thickness: 1px;
+	--text-width: 110px;
+	--label-offset-y: 50px;
+	--height-display-offset: 30px;
+	--extra-line-tick: 12px;   /* how far the blue (extra height) line goes up at its left edge */
+
+	/* look */
+	--ui-accent: #6ab0ff;   /* checkboxes and slider */
+}
+
+html, body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	background: #14151a;
+	user-select: none;           /* fast clicks must never select text */
+	-webkit-user-select: none;
+}
+#ui button { touch-action: manipulation; }   /* no double-tap zoom on fast taps */
+
+/* ---------- UI bar, always visible at the top ---------- */
+#ui {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 100;
+	display: flex;
+	flex-wrap: wrap;           /* on small screens the groups wrap onto more rows */
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 12px;
+	background: linear-gradient(180deg, rgba(28, 30, 38, .96), rgba(20, 21, 26, .94));
+	border-bottom: 1px solid rgba(255, 255, 255, .08);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+	font: 13px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+	color: #e8eaf0;
+}
+/* thin accent glow along the bottom edge */
+#ui::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -1px;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, rgba(106, 176, 255, .55) 20%, rgba(106, 176, 255, .55) 80%, transparent);
+	pointer-events: none;
+}
+#ui select,
+#ui button {
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: #c5cad6;
+	background: linear-gradient(180deg, #23262f, #1b1d24);
+	border: 1px solid rgba(255, 255, 255, .12);
+	border-radius: 4px;
+	padding: 0 12px;
+	height: 30px;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+	transition: color .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+#ui button { cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+#ui button:hover {
+	color: #fff;
+	border-color: rgba(106, 176, 255, .5);
+	background: linear-gradient(180deg, #2a2e3a, #20232c);
+}
+#ui button:active { transform: translateY(1px); }
+#ui button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+#ui button svg { width: 14px; height: 14px; flex: none; }
+
+/* small uppercase captions ("Spacing", "Rotate") */
+#ui .caption {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .1em;
+	text-transform: uppercase;
+	color: rgba(232, 234, 240, .55);
+}
+
+/* readouts: cursor height and zoom, shown as small chips */
+#ui .readout {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	letter-spacing: .04em;
+	color: #a3a9b8;
+	padding: 5px 9px;
+	border-radius: 4px;
+	background: #181a20;
+	border: 1px solid rgba(255, 255, 255, .08);
+}
+#ui #cursor-cm { min-width: 9ch; }
+#ui #zoom-level { min-width: 4ch; }
+
+/* a group (label + its control) always wraps as one piece */
+#ui .group,
+#ui .rotate,
+#ui .spacing {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	white-space: nowrap;
+}
+#ui .group.right { margin-left: auto; gap: 8px; }   /* readouts stay at the right edge */
+
+/* Rotate: one segmented control   [ ‹ | ROTATE | › ] */
+#ui .rotate {
+	gap: 0;
+	padding: 2px;
+	height: 30px;
+	box-sizing: border-box;
+	background: #181a20;
+	border: 1px solid rgba(255, 255, 255, .12);
+	border-radius: 4px;
+}
+#ui .rotate button {
+	height: 24px;
+	width: 28px;
+	padding: 0;
+	justify-content: center;
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+	border-radius: 3px;
+}
+#ui .rotate button:hover {
+	color: #0b1a2e;
+	border-color: transparent;
+	background: linear-gradient(180deg, #8cc4ff, var(--ui-accent));
+}
+#ui .rotate .caption { padding: 0 10px; }
+
+/* "Customize" dropdown */
+#ui .dropdown { position: relative; z-index: 1; }   /* above the bar's glow line */
+#ui .dropdown-btn .chev { transition: transform .2s ease; opacity: .7; }
+#ui .dropdown.open .dropdown-btn {
+	color: #fff;
+	border-color: var(--ui-accent);
+	box-shadow: 0 0 0 3px rgba(106, 176, 255, .18), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+#ui .dropdown.open .dropdown-btn .chev { transform: rotate(180deg); opacity: 1; }
+#ui .dropdown-btn .icon { color: var(--ui-accent); }
+#ui .dropdown .panel {
+	display: none;
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 0;
+	min-width: 160px;
+	padding: 12px 14px;
+	background: rgba(20, 21, 26, .92);   /* same as the left panel */
+	border: 1px solid rgba(255, 255, 255, .12);
+	border-radius: 6px;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .3);
+}
+#ui .dropdown.open .panel { display: flex; flex-direction: column; gap: 8px; animation: panel-in .16s ease-out; }
+@keyframes panel-in {
+	from { opacity: 0; transform: translateY(-4px); }
+	to   { opacity: 1; transform: none; }
+}
+#ui .dropdown .panel .option {
+	border: none;
+	background: transparent;
+	text-align: left;
+	white-space: nowrap;
+	padding: 4px 8px;
+	margin: 0 -8px;
+}
+#ui .dropdown .panel .option:hover { background: #2e3140; }
+/* category headings inside the Customize panel */
+#ui .dropdown .panel .category {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: rgba(232, 234, 240, .55);
+	margin-bottom: -2px;
+}
+#ui .dropdown .panel .category:not(:first-child) { margin-top: 6px; }
+#ui .dropdown .panel .option.active { background: rgba(255, 255, 255, .12); }
+/* two-sided switch:  label | LEFT | RIGHT   (the active side is highlighted) */
+#ui .switch {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	padding: 3px;
+	border: 1px solid rgba(255, 255, 255, .12);
+	border-radius: 4px;   /* same as the buttons and dropdowns */
+	background: #181a20;
+	cursor: pointer;
+	white-space: nowrap;
+	user-select: none;
+	transition: border-color .15s ease;
+}
+#ui .switch:hover { border-color: rgba(255, 255, 255, .28); }
+#ui .switch:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+/* the sliding highlight; position and size are set by makeSwitch() */
+#ui .switch .thumb {
+	position: absolute;
+	top: 3px;
+	bottom: 3px;
+	left: 0;
+	width: 0;
+	border-radius: 3px;
+	background: linear-gradient(180deg, #8cc4ff, var(--ui-accent));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+	transition: transform .24s cubic-bezier(.3, .7, .2, 1), width .24s cubic-bezier(.3, .7, .2, 1),
+	            background .2s ease, box-shadow .2s ease;
+}
+/* a switch whose left side means "off": the highlight turns grey there */
+#ui .switch.dim-left:not(.on) .thumb {
+	background: linear-gradient(180deg, #5b6172, #474c5b);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+#ui .switch .side,
+#ui .switch .mid {
+	position: relative;   /* above the thumb */
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 3px 12px;
+}
+#ui .switch .side {
+	flex: none;
+	width: 5em;           /* same size on every switch (fits "Height"), so the columns line up */
+	padding-inline: 0;
+	box-sizing: border-box;
+	border-radius: 3px;
+	color: #6f7686;
+	font-weight: 600;
+	letter-spacing: .04em;
+	transition: color .2s ease;
+}
+#ui .switch .side:hover { color: #c5cad6; }
+/* the label is shown first:  label | LEFT | RIGHT  (HTML order stays left, mid, right) */
+#ui .switch .mid { order: -1; flex: 1; justify-content: flex-start; padding: 3px 14px 3px 8px; color: #e8eaf0; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; font-weight: 600; }
+#ui .switch:not(.on) .left,
+#ui .switch.on .right,
+#ui .switch:not(.on) .left:hover,
+#ui .switch.on .right:hover { color: #0b1a2e; }
+#ui .switch.dim-left:not(.on) .left,
+#ui .switch.dim-left:not(.on) .left:hover { color: #e8eaf0; }
+
+/* "Spacing" slider: thin track, filled in accent up to the thumb (--fill set by JS) */
+#ui .spacing input[type="range"] {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 140px;
+	height: 18px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+}
+#ui .spacing input[type="range"]::-webkit-slider-runnable-track {
+	height: 4px;
+	border-radius: 2px;
+	background: linear-gradient(90deg, var(--ui-accent) var(--fill, 0%), #2c2f3a var(--fill, 0%));
+}
+#ui .spacing input[type="range"]::-moz-range-track {
+	height: 4px;
+	border-radius: 2px;
+	background: #2c2f3a;
+}
+#ui .spacing input[type="range"]::-moz-range-progress {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--ui-accent);
+}
+#ui .spacing input[type="range"]::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 14px;
+	height: 14px;
+	margin-top: -5px;
+	border-radius: 50%;
+	background: linear-gradient(180deg, #b5d9ff, var(--ui-accent));
+	border: 2px solid #14151a;
+	box-shadow: 0 0 0 1px rgba(106, 176, 255, .6);
+	transition: box-shadow .15s ease;
+}
+#ui .spacing input[type="range"]::-moz-range-thumb {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: linear-gradient(180deg, #b5d9ff, var(--ui-accent));
+	border: 2px solid #14151a;
+	box-shadow: 0 0 0 1px rgba(106, 176, 255, .6);
+}
+#ui .spacing input[type="range"]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(106, 176, 255, .25); }
+#ui .spacing input[type="range"]:hover::-moz-range-thumb     { box-shadow: 0 0 0 4px rgba(106, 176, 255, .25); }
+#ui .spacing input[type="range"]:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; border-radius: 4px; }
+#ui input[type="checkbox"] { accent-color: var(--ui-accent); cursor: pointer; }
+
+/* phones: tighter bar so it fits in two rows
+   (row 1: Customize + Rotate, row 2: Spacing + readouts) */
+@media (max-width: 600px) {
+	#ui { gap: 8px; padding: 8px 10px; }
+	#ui .spacing input[type="range"] { width: 90px; }
+	#ui .group.right { gap: 8px; }
+	#ui #cursor-cm { min-width: 7ch; }
+}
+
+/* ---------- image list: collapsible panel on the left ---------- */
+#sidebar {
+	position: fixed;
+	left: 0;
+	top: var(--ui-h, 44px);   /* below the UI bar, whatever height it wraps to */
+	bottom: var(--footer-h, 0px);   /* above the bottom bar while it is open */
+	width: max-content;   /* exactly as wide as the row of 3 buttons (the list does not count, see #img-list) */
+	max-width: 92vw;
+	z-index: 90;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+	background: rgba(20, 21, 26, .92);
+	border-right: 1px solid rgba(255, 255, 255, .15);
+	font: 14px sans-serif;
+	color: #eee;
+	transition: transform .18s ease;
+}
+#sidebar.collapsed { transform: translateX(-100%); }
+
+/* the toggle sticks out of the panel's right edge, so it stays visible when collapsed */
+#sidebar-toggle {
+	position: absolute;
+	top: 10px;
+	left: 100%;
+	width: 30px;
+	border-left: none;
+	border-radius: 0 4px 4px 0;
+}
+
+#sidebar button,
+#sidebar input[type="search"] {
+	font: inherit;
+	color: inherit;
+	background: #23252d;
+	border: 1px solid rgba(255, 255, 255, .25);
+	border-radius: 4px;
+	padding: 4px 8px;
+}
+#sidebar button { cursor: pointer; touch-action: manipulation; }
+#sidebar button:hover { background: #2e3140; }
+#sidebar input[type="search"] { width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+#sidebar .sb-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* Show All / Hide All / Show Default / Show Dorm (2x2): same look as the top bar buttons */
+#sidebar .sb-buttons button {
+	white-space: nowrap;
+	font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: #c5cad6;
+	background: linear-gradient(180deg, #23262f, #1b1d24);
+	border: 1px solid rgba(255, 255, 255, .12);
+	padding: 0 12px;
+	height: 30px;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+	transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+#sidebar .sb-buttons button:hover {
+	color: #fff;
+	border-color: rgba(106, 176, 255, .5);
+	background: linear-gradient(180deg, #2a2e3a, #20232c);
+}
+#sidebar .sb-buttons button:active { transform: translateY(1px); }
+#sidebar .sb-buttons button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+/* width 0 + min-width 100%: the list fills the panel but never makes it wider */
+/* right padding keeps the counts clear of overlay scrollbars; the extra width spills into the sidebar's own padding */
+#img-list {
+	flex: 1; width: 0; min-width: 100%; overflow-y: auto; overflow-x: hidden;
+	margin: 0 -10px 0 -4px; padding: 0 10px 0 4px; box-sizing: content-box;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, .22) transparent;
+}
+/* older WebKit/Chromium that ignore scrollbar-width/-color */
+#img-list::-webkit-scrollbar { width: 8px; }
+#img-list::-webkit-scrollbar-track { background: transparent; }
+#img-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .22); border-radius: 4px; }
+#img-list::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .4); }
+#img-list::-webkit-scrollbar-button { display: none; }
+#img-list .grp.filtered { display: none; }
+#img-list label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 0;
+	cursor: pointer;
+	white-space: nowrap;
+}
+#img-list .grp-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 0;
+	font-weight: 600;
+}
+#img-list .grp-name { flex: 1; min-width: 0; }
+#img-list .count {
+	color: #8a90a0;
+	font-size: 13px;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+
+/* collapse arrow */
+#img-list .chev,
+#img-list .chev:hover {
+	width: 18px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: #8a90a0;
+	font-size: 12px;
+	line-height: 1;
+}
+#img-list .chev:hover { color: #eee; }
+#img-list .chev { transition: transform .12s ease; }
+#img-list .grp.collapsed .chev { transform: rotate(-90deg); }
+
+/* items sit under a thin guide line */
+#img-list .grp-items {
+	margin: 0 0 6px 9px;
+	padding-left: 28px;
+	border-left: 1px solid rgba(255, 255, 255, .14);
+}
+#img-list .grp.collapsed .grp-items { display: none; }
+#img-list input[type="checkbox"] { accent-color: var(--ui-accent); cursor: pointer; }
+
+/* ---------- bottom bar: fan-site disclaimer, collapsible (same look as the left panel) ---------- */
+#footer {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 95;
+	box-sizing: border-box;
+	padding: 8px 12px;
+	background: rgba(20, 21, 26, .92);
+	border-top: 1px solid rgba(255, 255, 255, .15);
+	font: 12px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+	color: rgba(232, 234, 240, .6);
+	transition: transform .18s ease;
+}
+#footer.collapsed { transform: translateY(100%); }
+#footer p { margin: 0; }
+#footer strong { color: #c5cad6; font-weight: 600; }
+
+/* the toggle sticks out of the bar's top edge near the right end, so it stays visible when collapsed */
+#footer-toggle {
+	position: absolute;
+	bottom: 100%;
+	right: 16px;
+	width: 34px;
+	height: 22px;
+	padding: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #c5cad6;
+	background: #23252d;
+	border: 1px solid rgba(255, 255, 255, .25);
+	border-bottom: none;
+	border-radius: 4px 4px 0 0;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+#footer-toggle:hover { background: #2e3140; color: #fff; }
+#footer-toggle:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+#footer-toggle svg { width: 14px; height: 14px; transition: transform .18s ease; }
+#footer.collapsed #footer-toggle svg { transform: rotate(180deg); }
+/* less intrusive while collapsed; full strength again on hover / keyboard focus */
+#footer-toggle { transition: opacity .18s ease; }
+#footer.collapsed #footer-toggle { opacity: .35; }
+#footer.collapsed #footer-toggle:hover,
+#footer.collapsed #footer-toggle:focus-visible { opacity: 1; }
+
+/* whole page area; layers are stacked inside it.
+   --s / --tx / --ty = current view (scale and translation), set by the zoom code */
+#chart {
+	--s: 1;
+	--tx: 0px;
+	--ty: 0px;
+	position: relative;
+	height: 100vh;
+	overflow: hidden;
+	touch-action: none;
+}
+
+/* layer 1: grey grid and the green 0cm line, anchored to the 0cm line, follows the zoom.
+   It is a canvas drawn by drawGrid(): CSS gradients with fractional tile sizes skip or
+   flicker lines in Firefox, the canvas puts every line on a whole device pixel. */
+#grid {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+#grid.hidden { display: none; }
+
+/* layer 3: images. This layer is moved/scaled as a whole by the zoom. */
+#images {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	transform-origin: 0 0;
+	transform: translate(var(--tx), var(--ty)) scale(var(--s));
+}
+/* images stand above the line (bottom edge = line + --image-offset-y).
+   hidden until loaded and sized, so they never show at full scale */
+#images img {
+	position: absolute;
+	/* --img-offset = img.offset * --px-per-cm, set per image (0px when offsets are off) */
+	top: calc(var(--zero-y) + var(--image-offset-y) + var(--img-offset, 0px));
+	transform: translateY(-100%);
+	visibility: hidden;
+	pointer-events: none;   /* so dragging/panning also works over images */
+	user-select: none;
+	-webkit-user-drag: none;
+}
+#images img.ready { visibility: visible; }
+
+/* layer 4: height info. This layer is NOT scaled as a whole: each .hline is positioned
+   from its world coordinates (--x, --y, --w) with the zoom applied by hand, so the line
+   thickness and the text size stay constant on screen. */
+#heights,
+#extras {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+#heights .hline,
+#extras .hline {
+	position: absolute;
+	left:  calc(var(--tx) + var(--x) * var(--s));
+	top:   calc(var(--ty) + var(--y) * var(--s));
+	width: calc(var(--w) * var(--s));
+	height: 0;
+}
+#heights .hline .line {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: var(--height-line-thickness);   /* constant on screen, not affected by zoom */
+	background: rgba(255, 140, 0, .5);
+}
+#heights .hline .label {
+	position: absolute;
+	right: 0;
+	bottom: 3px;
+	font: 14px sans-serif;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: rgb(255, 150, 30);
+}
+
+/* layer 5: extra height (light blue). Same idea and same x position as layer 4, but the
+   line goes up a little at its right end, with the text above it, aligned right:
+
+                   text
+                      |
+         _____________|                                                       */
+#extras .hline .line {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: var(--height-line-thickness);
+	background: rgba(130, 205, 255, .55);
+}
+#extras .hline .tick {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: var(--height-line-thickness);
+	height: calc(var(--extra-line-tick) * var(--s));   /* scales with the zoom like the line width */
+	background: rgba(130, 205, 255, .55);
+}
+#extras .hline .label {
+	position: absolute;
+	right: 0;
+	bottom: calc(var(--extra-line-tick) * var(--s) + 3px);   /* sits on top of the tick */
+	font: 14px sans-serif;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: rgb(140, 210, 255);
+}
+
+/* layer 6: name + type under each image (text only, no plate). Positioned from world coordinates like layer 4
+   (--x = center of the image, --y = bottom of the image, --w = max width), but the text
+   keeps its size on screen. */
+#labels {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+#labels .tag {
+	position: absolute;
+	left: calc(var(--tx) + var(--x) * var(--s));
+	top:  calc(var(--ty) + var(--y) * var(--s));   /* --y = zero line + --label-offset-y, so the gap scales with zoom */
+	width: var(--w);                        /* --text-width: same width for every plate */
+	transform: translateX(-50%) scale(var(--k, 1));   /* centered; shrinks only when zoomed out below 100% */
+	transform-origin: 50% 0;
+	margin-top: 0;
+	text-align: center;
+	overflow-wrap: anywhere;
+	font: 14px/1.25 sans-serif;
+	box-sizing: content-box;          /* width = --text-width */
+}
+#labels .tag .name { font-weight: 600; color: rgba(252, 252, 252, 0.6); }
+#labels .tag .type { font-size: 12px; margin-top: 6px; color:  rgba(252, 252, 252, 0.6); }
+</style>
+</head>
 <body>
-<center>
-<br><br>
-<p>does this work?</p>
+
+<div id="ui">
+	<div class="dropdown" id="customize">
+		<button class="dropdown-btn" id="customize-btn" type="button">
+			<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+				<path d="M2 4h7M13 4h1M2 12h1M7 12h7"/><circle cx="11" cy="4" r="2"/><circle cx="5" cy="12" r="2"/>
+			</svg>
+			<span>Customize</span>
+			<svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M4 6l4 4 4-4"/>
+			</svg>
+		</button>
+		<div class="panel">
+			<div class="category">Sorting</div>
+			<div class="switch" id="switch-sort-by" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">Height</span>
+				<span class="mid">Sort by</span>
+				<span class="side right">Name</span>
+			</div>
+			<div class="switch" id="switch-sort-order" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">↓</span>
+				<span class="mid">Order</span>
+				<span class="side right">↑</span>
+			</div>
+			<div class="category">Options</div>
+			<div class="switch dim-left" id="switch-offset" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">OFF</span>
+				<span class="mid">Shoe offset</span>
+				<span class="side right">ON</span>
+			</div>
+			<div class="switch" id="switch-version" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">GL</span>
+				<span class="mid">CN server dolls</span>
+				<span class="side right">CN</span>
+			</div>
+			<div class="switch" id="switch-units" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">CM</span>
+				<span class="mid">Units</span>
+				<span class="side right">FT/IN</span>
+			</div>
+			<div class="category">Display</div>
+			<div class="switch dim-left" id="switch-grid" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">OFF</span>
+				<span class="mid">Grid</span>
+				<span class="side right">ON</span>
+			</div>
+			<div class="switch dim-left" id="switch-height" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">OFF</span>
+				<span class="mid">Height information</span>
+				<span class="side right">ON</span>
+			</div>
+			<div class="switch dim-left" id="switch-details" role="switch" tabindex="0" aria-checked="false">
+				<span class="side left">OFF</span>
+				<span class="mid">Name / Skin</span>
+				<span class="side right">ON</span>
+			</div>
+		</div>
+	</div>
+
+	<div class="rotate">
+		<button id="rotate-prev" type="button" aria-label="Rotate back">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
+		</button>
+		<span class="caption">Rotate</span>
+		<button id="rotate-next" type="button" aria-label="Rotate forward">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+		</button>
+	</div>
+
+	<label class="spacing">
+		<span class="caption">Spacing</span>
+		<input type="range" id="spacing-slider" step="1">
+	</label>
+
+	<div class="group right">
+		<span id="cursor-cm" class="readout">—</span>
+		<button id="zoom-reset" type="button">Reset</button>
+		<span id="zoom-level" class="readout">100%</span>
+	</div>
+</div>
+
+<div id="sidebar" class="collapsed">   <!-- hidden by default -->
+	<button id="sidebar-toggle" type="button" title="Show / hide the image list">›</button>
+	<input type="search" id="img-search" placeholder="Search…" autocomplete="off" spellcheck="false">
+	<div class="sb-buttons">
+		<button id="show-all" type="button">Show All</button>
+		<button id="hide-all" type="button">Hide All</button>
+		<button id="show-default" type="button">Show Default</button>
+		<button id="show-dorm" type="button">Show Dorm</button>
+	</div>
+	<div id="img-list"></div>
+</div>
+
+<footer id="footer">
+	<button id="footer-toggle" type="button" title="Show / hide the disclaimer" aria-label="Show / hide the disclaimer" aria-expanded="true">
+		<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+	</button>
+	<p>
+		<strong>Unofficial fan site.</strong> Not affiliated with MICA Team, Sunborn or Darkwinter Software.
+		<em>Girls' Frontline 2: Exilium</em> and all related characters and artwork belong to MICA Team / Sunborn.
+	</p>
+</footer>
+
+<div id="chart">
+	<canvas id="grid"></canvas>
+	<div id="images"></div>
+	<div id="heights"></div>
+	<div id="extras"></div>
+	<div id="labels"></div>
+</div>
+
+<script>
+// ---------- helpers: read CSS variables ----------
+const rootStyle = getComputedStyle(document.documentElement);
+
+function cssVar(name) {
+	return rootStyle.getPropertyValue(name).trim().replace(/^["']|["']$/g, "");
+}
+
+// ---------- raw image data ----------
+const rawImages = [
+
+  //{ src: "img/Calibration",                         name: "Calibration", type: "Calibration",               offset: 0,     height: 200,    extra: 0,      spacing: "0px",  version: "CN" },
+
+    { src: "img/Agent Default",                       name: "Agent",       type: "Default",                   offset: 8.15,  height: 161.56, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Agent Dorm",                          name: "Agent",       type: "Dorm",                      offset: 5.4,   height: 158.81, extra: 0,      spacing: "0px",  version: "CN" },
+    { src: "img/Agent Violet Nightwitch",             name: "Agent",       type: "Violet Nightwitch",         offset: 7.13,  height: 161.34, extra: 0,      spacing: "0px",  version: "CN" },
+
+	{ src: "img/Alva Default",                        name: "Alva",        type: "Default",                   offset: 4.46,  height: 158.17, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Alva Dorm",                           name: "Alva",        type: "Dorm",                      offset: 5.4,   height: 159.11, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Alva Antje",                          name: "Alva",        type: "Antje",                     offset: 1.5,   height: 154.8,  extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Alva Wisteria Tidings",               name: "Alva",        type: "Wisteria Tidings",          offset: 3.13,  height: 156.84, extra: 0,      spacing: "0px",  version: "GL" },
+
+    { src: "img/Andoris Default",                     name: "Andoris",     type: "Default",                   offset: 5.4,   height: 158.7,  extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Andoris Dorm",                        name: "Andoris",     type: "Dorm",                      offset: 5.4,   height: 158.7,  extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Andoris Midnight Whisper",            name: "Andoris",     type: "Midnight Whisper",          offset: 5.4,   height: 158.7,  extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Asteria Default",                     name: "Asteria",     type: "Default",                   offset: 2.9,   height: 157.56, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Asteria Dorm",                        name: "Asteria",     type: "Dorm",                      offset: 5.4,   height: 160.06, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Asteria Winter Night Starry Path",    name: "Asteria",     type: "Winter Night Starry Path",  offset: 4.43,  height: 159.09, extra: 0,      spacing: "0px",  version: "CN" },
+
+	{ src: "img/Balthilde Default",                   name: "Balthilde",   type: "Default",                   offset: 2.53,  height: 138.47, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Balthilde Dorm",                      name: "Balthilde",   type: "Dorm",                      offset: 4.7,   height: 140.64, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Basti Default",                       name: "Basti",       type: "Default",                   offset: 3.37,  height: 137.89, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Basti Dorm",                          name: "Basti",       type: "Dorm",                      offset: 4.7,   height: 139.22, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Basti Peach Soda",                    name: "Basti",       type: "Peach Soda",                offset: 4.7,   height: 139.22, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Belka Default",                       name: "Belka",       type: "Default",                   offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Belka Dorm",                          name: "Belka",       type: "Dorm",                      offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Belka Enchanting Imp",                name: "Belka",       type: "Enchanting Imp",            offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cecilia Default",                     name: "Cecilia",     type: "Default",                   offset: 6.54,  height: 161.1,  extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Cecilia Dorm",                        name: "Cecilia",     type: "Dorm",                      offset: 5.3,   height: 159.86, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Cecilia Soothing Respite",            name: "Cecilia",     type: "Soothing Respite",          offset: 2.05,  height: 156.61, extra: 0,      spacing: "0px",  version: "CN" },
+
+	{ src: "img/Centaureissi Default",                name: "Centaureissi",type: "Default",                   offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Dorm",                   name: "Centaureissi",type: "Dorm",                      offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi 50 days with Centaureissi",name: "Centaureissi",type: "50 days with Centaureissi",offset: 3.21, height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Ace Barista",            name: "Centaureissi",type: "Ace Barista",               offset: 4.35,  height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cheeta Default",                      name: "Cheeta",      type: "Default",                   offset: 4.4,   height: 138.92, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheeta Dorm",                         name: "Cheeta",      type: "Dorm",                      offset: 4.4,   height: 139.37, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheeta Sparks on the Circuit",        name: "Cheeta",      type: "Sparks on the Circuit",     offset: 4.4,   height: 138.92, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cheyanne Default",                    name: "Cheyanne",    type: "Default",                   offset: 4.7,   height: 138.79, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheyanne Dorm",                       name: "Cheyanne",    type: "Dorm",                      offset: 4.7,   height: 138.79, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheyanne Maiden Debut",               name: "Cheyanne",    type: "Maiden Debut",              offset: 4.7,   height: 139.17, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Colphne Default",                     name: "Colphne",     type: "Default",                   offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Colphne Dorm",                        name: "Colphne",     type: "Dorm",                      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Colphne's Training Outfit",           name: "Colphne",     type: "Colphne's Training Outfit", offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Colphne Silent Heart",                name: "Colphne",     type: "Silent Heart",              offset: 4.4,   height: 140.63, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Colphne Doppelganger Default",        name: "Colphne",     type: "Doppelganger Default",      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Colphne Doppelganger Dorm",           name: "Colphne",     type: "Doppelganger Dorm",         offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CN" }, 
+
+	{ src: "img/Daiyan Default",                      name: "Daiyan",      type: "Default",                   offset: 5.7,   height: 170.31, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Daiyan Dorm",                         name: "Daiyan",      type: "Dorm",                      offset: 5.7,   height: 170.31, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Daiyan Narcissus",                    name: "Daiyan",      type: "Narcissus",                 offset: 5.7,   height: 170.21, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Destroyer Default",                   name: "Destroyer",   type: "Default",                   offset: 11.8,  height: 148.01, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Destroyer Dorm",                      name: "Destroyer",   type: "Dorm",                      offset: 4.4,   height: 140.61, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Destroyer Noir Truffle",              name: "Destroyer",   type: "Noir Truffle",              offset: 6.2,   height: 142.41, extra: 0,      spacing: "0px",  version: "CN" },
+
+	{ src: "img/Dushevnaya Default",                  name: "Dushevnaya",  type: "Default",                   offset: 0,     height: 154.83, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Dushevnaya Dorm",                     name: "Dushevnaya",  type: "Dorm",                      offset: 0,     height: 154.83, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Dushevnaya Tomorrow's Savior",        name: "Dushevnaya",  type: "Tomorrow's Savior",         offset: 2.87,  height: 157.7, extra: 0,       spacing: "0px",  version: "GL" },
+
+	{ src: "img/Faelynn Default",                     name: "Faelynn",     type: "Default",                   offset: 10.3,  height: 145.45, extra: 155.39, spacing: "0px",  version: "GL" }, 
+	{ src: "img/Faelynn Dorm",                        name: "Faelynn",     type: "Dorm",                      offset: 4.7,   height: 139.85, extra: 149.79, spacing: "0px",  version: "GL" }, 
+	{ src: "img/Faelynn Sunkissed Shimmer",           name: "Faelynn",     type: "Sunkissed Shimmer",         offset: 0,     height: 135.15, extra: 145.09, spacing: "0px",  version: "GL" }, 
+
+	{ src: "img/Igla Default",                        name: "Igla",        type: "Default",                   offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Igla Dorm",                           name: "Igla",        type: "Dorm",                      offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CN" },
+	{ src: "img/Igla Ardent Rose",                    name: "Igla",        type: "Ardent Rose",               offset: 10.44, height: 185.27, extra: 0,      spacing: "0px",  version: "CN" },
+
+	{ src: "img/Klukai Default",                      name: "Klukai",      type: "Default",                   offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Dorm",                         name: "Klukai",      type: "Dorm",                      offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Astral Luminous",              name: "Klukai",      type: "Astral Luminous",           offset: 5.3,   height: 150.71, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Cerulean Breaker",             name: "Klukai",      type: "Cerulean Breaker",          offset: 2.65,  height: 148.78, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Immaculate Service",           name: "Klukai",      type: "Immaculate Service",        offset: 5.3,   height: 151.15, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Klukai Indigo Oath",                  name: "Klukai",      type: "Indigo Oath",               offset: 5.3,   height: 151.35, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Speed Star",                   name: "Klukai",      type: "Speed Star",                offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
+
+	{ src: "img/Voymastina Default",                  name: "Voymastina",  type: "Default",                   offset: 6.5,   height: 181.05, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Voymastina Dorm",                     name: "Voymastina",  type: "Dorm",                      offset: 6.5,   height: 181.05, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Voymastina B-ROBO Voymawari",         name: "Voymastina",  type: "B-ROBO Voymawari",          offset: 2.6,   height: 177.15, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Voymastina Erwin",                    name: "Voymastina",  type: "Erwin",                     offset: 2.75,  height: 177.29, extra: 0,      spacing: "0px",  version: "GL" }, 
+];
+
+// which images belong to the current --version:
+// "GL" = only the GL images, "CN" = everything (GL + CN)
+function versionAllows(img) {
+	const v = cssVar("--version");
+	return v === "CN" || img.version === v;
+}
+
+// ---------- final data: raw data + added properties ----------
+const images = rawImages.map(img => ({
+	...img,
+	rotation:   parseFloat(cssVar("--rotation-global")),
+	visibility: versionAllows(img),
+}));
+
+// ---------- sorting ----------
+// height used for sorting: with or without offset, depending on --offset-display
+function sortHeight(img) {
+	return cssVar("--offset-display") === "true" ? img.height - img.offset : img.height;
+}
+
+// sorts `images` in place.
+// by: "height" | "name"   ("name": by name first, then same names by height)
+// descending: true = high -> low / Z -> A, false = low -> high / A -> Z
+function sortImages(by = "height", descending = true) {
+	const dir = descending ? -1 : 1;
+	if (by === "name") {
+		images.sort((a, b) => dir * (a.name.localeCompare(b.name) || sortHeight(a) - sortHeight(b)));
+	} else {
+		images.sort((a, b) => dir * (sortHeight(a) - sortHeight(b)));
+	}
+}
+
+// ---------- display ----------
+const imagesLayer = document.getElementById("images");
+const elements = new Map();   // image data object -> its <img> element (created once)
+
+// file name of an image for its current rotation, e.g. "img/Igla Default0001.webp"
+function imageUrl(img) {
+	return img.src + "000" + img.rotation + ".webp";
+}
+
+// each <img> is created once and kept, so sorting never reloads or resizes it
+function createElements() {
+	const scale = parseFloat(cssVar("--image-scale"));
+	for (const img of images) {
+		const el = document.createElement("img");
+		// set the size first, show only after that (no flash at full scale)
+		el.onload = () => {
+			el.style.width = el.naturalWidth * scale + "px";
+			el.classList.add("ready");
+			renderImages();   // the width is known now, so the height lines can be centered
+		};
+		el.src = imageUrl(img);
+		el.alt = img.name + " " + img.type;
+		imagesLayer.appendChild(el);
+		elements.set(img, el);
+	}
+}
+
+// only places the existing elements, in the current sort order
+function renderImages() {
+	const spacingG   = parseFloat(cssVar("--spacing-global"));
+	const spacingMin = parseFloat(cssVar("--spacing-img-min"));
+	const pxPerCm    = parseFloat(cssVar("--px-per-cm"));
+	const useOffset  = cssVar("--offset-display") === "true";
+
+	const placed = [];   // visible images with their x position (left edge), for the height layer
+	let center = null;   // spacing is measured center-to-center, so image widths don't matter
+	for (const img of images) {
+		const el = elements.get(img);
+		imagesLayer.appendChild(el);   // moves it, keeps stacking order = sort order
+		el.style.display = img.visibility ? "" : "none";
+		if (!img.visibility) continue;
+
+		// with offsets on, the image is moved down by img.offset (cm -> px)
+		el.style.setProperty("--img-offset", useOffset ? img.offset * pxPerCm + "px" : "0px");
+		// width is set in onload; 0 until then (renderImages runs again once it loads)
+		const w = parseFloat(el.style.width) || 0;
+		if (center === null) center = w / 2;   // first image: left edge stays at 0, as before
+		const x = center - w / 2;   // left edge, so the image is centered on `center`
+		el.style.left = x + "px";
+		placed.push({ img, el, x });
+		// center-to-center distance to the next image, never smaller than --spacing-img-min
+		center += Math.max(spacingMin, spacingG + parseFloat(img.spacing));
+	}
+
+	renderHeights(placed);
+	renderExtras(placed);
+	renderLabels(placed);
+}
+
+// current height of an image in cm: height, minus offset if --offset-display is true
+function currentHeight(img) {
+	return cssVar("--offset-display") === "true" ? img.height - img.offset : img.height;
+}
+
+// Units switch: only changes how lengths are written (orange + blue labels, cursor readout).
+// All positions and calculations stay in cm.
+let useImperial = false;   // default: cm
+
+// cm -> "5′ 7″" (feet + whole inches)
+function formatFeetInches(cm) {
+	const sign = cm < 0 ? "-" : "";
+	const totalIn = Math.round(Math.abs(cm) / 2.54);   // round first, so 11.6″ shows as 1′ 0″, not 0′ 12″
+	const ft = Math.floor(totalIn / 12);
+	const inch = totalIn - ft * 12;
+	return sign + ft + "′ " + inch + "″";
+}
+
+// the text shown for a length in cm, in the unit picked by the Units switch
+function formatLength(cm) {
+	return useImperial ? formatFeetInches(cm) : cm.toFixed(1) + " " + cssVar("--format");
+}
+
+// height info layer: an orange line + label at each image's height.
+// Rebuilt together with the images, so sorting/offset changes update it too.
+function renderHeights(placed) {
+	const layer = document.getElementById("heights");
+	layer.innerHTML = "";
+	layer.style.display = cssVar("--height-display") === "true" ? "" : "none";
+
+	const zeroY    = parseFloat(cssVar("--zero-y"));
+	const pxPerCm  = parseFloat(cssVar("--px-per-cm"));
+	const width    = parseFloat(cssVar("--height-line-width"));
+	const shiftX  = parseFloat(cssVar("--height-display-offset"));
+	const format   = cssVar("--format");
+
+	for (const { img, el, x } of placed) {
+		const cm    = currentHeight(img);
+		const center = x + el.offsetWidth / 2;   // centered on the image
+
+		const hline = document.createElement("div");
+		hline.className = "hline";
+		// world coordinates; the CSS applies the zoom/pan (see #heights .hline)
+		hline.style.setProperty("--x", center - width / 2 + shiftX + "px");   // + offset to the right
+		hline.style.setProperty("--y", zeroY - cm * pxPerCm + "px");
+		hline.style.setProperty("--w", width + "px");
+
+		const line = document.createElement("div");
+		line.className = "line";
+
+		const label = document.createElement("div");
+		label.className = "label";
+		label.textContent = formatLength(cm);
+
+		hline.append(line, label);
+		layer.appendChild(hline);
+	}
+}
+
+// extra height layer (light blue): only for images where img.extra is not 0.
+// Works like renderHeights(): same offset rule, same width, same show/hide switch,
+// and sits at exactly the same x position; only its shape differs (tick at the right end).
+function currentExtra(img) {
+	return cssVar("--offset-display") === "true" ? img.extra - img.offset : img.extra;
+}
+
+function renderExtras(placed) {
+	const layer = document.getElementById("extras");
+	layer.innerHTML = "";
+	layer.style.display = cssVar("--height-display") === "true" ? "" : "none";
+
+	const zeroY   = parseFloat(cssVar("--zero-y"));
+	const pxPerCm = parseFloat(cssVar("--px-per-cm"));
+	const width   = parseFloat(cssVar("--height-line-width"));
+	const shiftX  = parseFloat(cssVar("--height-display-offset"));
+	const format  = cssVar("--format");
+
+	for (const { img, el, x } of placed) {
+		if (!img.extra) continue;   // 0 = no extra height
+		const cm     = currentExtra(img);
+		const center = x + el.offsetWidth / 2;   // centered on the image
+
+		const hline = document.createElement("div");
+		hline.className = "hline";
+		hline.style.setProperty("--x", center - width / 2 + shiftX + "px");   // exactly the same x as the orange line
+		hline.style.setProperty("--y", zeroY - cm * pxPerCm + "px");
+		hline.style.setProperty("--w", width + "px");
+
+		const line = document.createElement("div");
+		line.className = "line";
+
+		const tick = document.createElement("div");
+		tick.className = "tick";
+
+		const label = document.createElement("div");
+		label.className = "label";
+		label.textContent = formatLength(cm);
+
+		hline.append(line, tick, label);
+		layer.appendChild(hline);
+	}
+}
+
+// label layer: name (and below it the type) centered under each image.
+// The text field is at most --height-line-width wide; longer text wraps. Hidden with --label-display.
+function renderLabels(placed) {
+	const layer = document.getElementById("labels");
+	layer.innerHTML = "";
+	layer.style.display = cssVar("--label-display") === "true" ? "" : "none";
+
+	const zeroY     = parseFloat(cssVar("--zero-y"));
+	const labelOffY = parseFloat(cssVar("--label-offset-y"));
+	const maxWidth  = parseFloat(cssVar("--text-width"));
+
+	for (const { img, el, x } of placed) {
+		const center = x + el.offsetWidth / 2;
+		// constant distance below the green line, independent of shoe offset
+		const bottom = zeroY + labelOffY;
+
+		const tag = document.createElement("div");
+		tag.className = "tag";
+		tag.style.setProperty("--x", center + "px");
+		tag.style.setProperty("--y", bottom + "px");
+		tag.style.setProperty("--w", maxWidth + "px");
+
+		const name = document.createElement("div");
+		name.className = "name";
+		name.textContent = img.name;
+
+		const type = document.createElement("div");
+		type.className = "type";
+		type.textContent = img.type;
+
+		tag.append(name, type);
+		layer.appendChild(tag);
+	}
+}
+
+// ---------- view: zoom ----------
+// Photoshop-style: 100% is the default, the UI shows the real scale in percent.
+//   --zoom-max : maximum scale as a multiple of 100%  (5 -> 500%)
+//   --zoom-min : zoom-out step, scale = 1 / (1 - min / 2)
+//                (-1 -> 66.67%, -2 -> 50%)
+function minScale() { return 1 / (1 - parseFloat(cssVar("--zoom-min")) / 2); }
+function maxScale() { return parseFloat(cssVar("--zoom-max")); }
+
+const chart = document.getElementById("chart");
+let scale = 1, tx = 0, ty = 0;    // zoom scale (1 = 100%) and translation (px) of the view
+let mouse = null;                  // last cursor position
+
+// ---------- grid (canvas) ----------
+// vertical lines every --grid-cm * --px-per-cm * zoom, starting at the left edge of the
+// world; horizontal lines start at the green 0cm line and repeat up and down.
+// Every line is snapped to a whole device pixel so none are skipped while panning.
+const gridCanvas = document.getElementById("grid");
+const gridCtx    = gridCanvas.getContext("2d");
+let gridKey = "";   // what was drawn last; skips redrawing when nothing changed
+
+function drawGrid() {
+	if (gridCanvas.classList.contains("hidden")) { gridKey = ""; return; }
+
+	const dpr = window.devicePixelRatio || 1;
+	const w   = chart.clientWidth;
+	const h   = chart.clientHeight;
+	const key = [w, h, dpr, tx, ty, scale, cssVar("--grid-cm"), cssVar("--px-per-cm"),
+	             cssVar("--zero-y"), cssVar("--grid-thickness")].join("|");
+	if (key === gridKey) return;
+	gridKey = key;
+
+	const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+	if (gridCanvas.width !== bw || gridCanvas.height !== bh) {
+		gridCanvas.width = bw;   // (also clears the canvas)
+		gridCanvas.height = bh;
+	}
+
+	// work in device pixels
+	const step  = parseFloat(cssVar("--grid-cm")) * parseFloat(cssVar("--px-per-cm")) * scale * dpr;
+	const thick = Math.max(1, Math.round(parseFloat(cssVar("--grid-thickness")) * dpr));
+	const x0    = tx * dpr;
+	const y0    = (ty + parseFloat(cssVar("--zero-y")) * scale) * dpr;
+
+	gridCtx.setTransform(1, 0, 0, 1, 0, 0);
+	gridCtx.clearRect(0, 0, bw, bh);
+
+	if (step > 2) {   // (skipped when far too dense or invalid)
+		gridCtx.fillStyle = "rgba(255, 255, 255, .15)";
+		for (let x = x0 + Math.ceil((0 - x0) / step) * step; x < bw; x += step) {
+			gridCtx.fillRect(Math.round(x), 0, thick, bh);
+		}
+		for (let y = y0 + Math.ceil((0 - y0) / step) * step; y < bh; y += step) {
+			gridCtx.fillRect(0, Math.round(y), bw, thick);
+		}
+	}
+
+	// green 0cm line, drawn last so it sits on top of the grid
+	gridCtx.fillStyle = "rgba(60, 220, 100, .6)";
+	gridCtx.fillRect(0, Math.round(y0), bw, thick);
+}
+new ResizeObserver(drawGrid).observe(chart);
+window.addEventListener("resize", drawGrid);   // also fires when the browser zoom (dpr) changes
+
+function applyView() {
+	chart.style.setProperty("--s", scale);
+	chart.style.setProperty("--k", Math.min(1, scale));   // plates only shrink below 100%
+	chart.style.setProperty("--tx", tx + "px");
+	chart.style.setProperty("--ty", ty + "px");
+	drawGrid();
+
+	document.getElementById("zoom-level").textContent = Math.round(scale * 100) + "%";
+	updateCursorReadout();
+}
+
+// sets a new scale, keeping the point (px, py) on screen fixed
+function zoomAt(newScale, px, py) {
+	newScale = Math.min(maxScale(), Math.max(minScale(), newScale));
+
+	const wx = (px - tx) / scale;   // world point under (px, py)
+	const wy = (py - ty) / scale;
+	scale = newScale;
+	tx = px - wx * scale;
+	ty = py - wy * scale;
+	applyView();
+}
+
+function resetView() {
+	scale = 1; tx = 0; ty = 0;
+	applyView();
+}
+
+// distance of the cursor from the green line, in cm (above the line = positive)
+function updateCursorReadout() {
+	const el = document.getElementById("cursor-cm");
+	if (!mouse) { el.textContent = "—"; return; }
+	const worldY = (mouse.y - ty) / scale;
+	// only shown above the green line; below it is capped to 0
+	const cm = Math.max(0, (parseFloat(cssVar("--zero-y")) - worldY) / parseFloat(cssVar("--px-per-cm")));
+	el.textContent = formatLength(cm);
+}
+
+// mouse wheel (also trackpad pinch, which arrives as ctrl + wheel)
+chart.addEventListener("wheel", e => {
+	e.preventDefault();
+	const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+	zoomAt(scale * Math.exp(-d * 0.002), e.clientX, e.clientY);
+}, { passive: false });
+
+// pinch on touch screens
+let pinchDist = 0;
+function touchInfo(e) {
+	const a = e.touches[0], b = e.touches[1];
+	return {
+		dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+		x: (a.clientX + b.clientX) / 2,
+		y: (a.clientY + b.clientY) / 2,
+	};
+}
+chart.addEventListener("touchstart", e => {
+	if (e.touches.length === 2) pinchDist = touchInfo(e).dist;
+}, { passive: true });
+chart.addEventListener("touchmove", e => {
+	if (e.touches.length !== 2) return;
+	e.preventDefault();
+	const t = touchInfo(e);
+	if (pinchDist > 0) {
+		zoomAt(scale * t.dist / pinchDist, t.x, t.y);
+	}
+	pinchDist = t.dist;
+}, { passive: false });
+chart.addEventListener("touchend", e => {
+	if (e.touches.length < 2) pinchDist = 0;
+});
+
+// pan: drag with the mouse or one finger (two fingers = pinch zoom, no pan)
+const pointers = new Map();   // active pointers: id -> last position
+
+chart.addEventListener("pointerdown", e => {
+	if (e.pointerType === "mouse" && e.button !== 0) return;
+	pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+	chart.setPointerCapture(e.pointerId);
+});
+
+chart.addEventListener("pointermove", e => {
+	mouse = { x: e.clientX, y: e.clientY };
+
+	let prev = pointers.get(e.pointerId);
+	// the mouse button is not held any more, but we missed the release: drop the stale drag
+	if (prev && e.pointerType === "mouse" && e.buttons === 0) {
+		pointers.delete(e.pointerId);
+		prev = undefined;
+	}
+	if (prev) {
+		if (pointers.size === 1) {
+			tx += e.clientX - prev.x;
+			ty += e.clientY - prev.y;
+		}
+		prev.x = e.clientX;
+		prev.y = e.clientY;
+	}
+	applyView();   // also refreshes the cursor readout
+});
+
+function endPointer(e) {
+	pointers.delete(e.pointerId);
+}
+chart.addEventListener("pointerup", endPointer);
+chart.addEventListener("pointercancel", endPointer);
+chart.addEventListener("lostpointercapture", endPointer);   // however the drag ended
+window.addEventListener("blur", () => pointers.clear());
+
+// fast clicking can select text or start a native drag, which interrupts our drag
+chart.addEventListener("dragstart",   e => e.preventDefault());
+chart.addEventListener("selectstart", e => e.preventDefault());
+
+document.getElementById("zoom-reset").addEventListener("click", resetView);
+
+// ---------- UI: sorting ----------
+// the two switches (in Customize) are wired up below, after makeSwitch
+let sortBy = "height";       // default sort option
+let sortDescending = true;   // default order
+
+function applySort() {
+	sortImages(sortBy, sortDescending);
+	renderImages();
+}
+
+// ---------- UI: dropdowns (customize) ----------
+const dropdowns    = document.querySelectorAll("#ui .dropdown");
+
+for (const dd of dropdowns) {
+	dd.querySelector(".dropdown-btn").addEventListener("click", () => {
+		const wasOpen = dd.classList.contains("open");
+		dropdowns.forEach(d => d.classList.remove("open"));   // only one open at a time
+		if (!wasOpen) dd.classList.add("open");
+	});
+}
+// close when clicking anywhere else
+document.addEventListener("pointerdown", e => {
+	for (const dd of dropdowns) if (!dd.contains(e.target)) dd.classList.remove("open");
+});
+
+// ---------- UI: two-sided switches (in Customize) ----------
+// el = the .switch element. A click anywhere on it flips it.
+// onChange(isRight) is called when the side changes.
+function makeSwitch(el, isRight, onChange) {
+	let right = false;
+
+	// the sliding highlight sits behind the active side
+	const thumb = document.createElement("span");
+	thumb.className = "thumb";
+	el.prepend(thumb);
+	function placeThumb() {
+		const side = el.querySelector(right ? ".right" : ".left");
+		if (!side.offsetWidth) return;   // not visible yet (panel closed)
+		const first = !thumb.style.width;
+		if (first) thumb.style.transition = "none";   // no slide-in on the very first placement
+		thumb.style.width = side.offsetWidth + "px";
+		thumb.style.transform = "translateX(" + side.offsetLeft + "px)";
+		if (first) { thumb.offsetWidth; thumb.style.transition = ""; }
+	}
+	// also runs when the panel opens and the switch gets its size
+	new ResizeObserver(placeThumb).observe(el);
+
+	function set(value) {
+		right = value;
+		el.classList.toggle("on", right);
+		el.setAttribute("aria-checked", String(right));
+		placeThumb();
+	}
+	function pick(value) {
+		if (value === right) return;
+		set(value);
+		onChange(right);
+	}
+	el.addEventListener("click", () => pick(!right));
+	el.addEventListener("keydown", e => {
+		if (e.key === " " || e.key === "Enter") { e.preventDefault(); pick(!right); }
+	});
+	set(isRight);   // initial state, no onChange
+}
+
+// Height | Sort by | Name
+makeSwitch(document.getElementById("switch-sort-by"), sortBy === "name", right => {
+	sortBy = right ? "name" : "height";
+	applySort();
+});
+// ↓ | Order | ↑   (↓ = descending)
+makeSwitch(document.getElementById("switch-sort-order"), !sortDescending, right => {
+	sortDescending = !right;
+	applySort();
+});
+
+// OFF | Shoe offset | ON  -> --offset-display; heights change, so re-sort and redraw
+makeSwitch(document.getElementById("switch-offset"), cssVar("--offset-display") === "true", on => {
+	document.documentElement.style.setProperty("--offset-display", on ? "true" : "false");
+	applySort();
+});
+
+// CM | Units | FT/IN  -> only the text of the orange height labels; redraw to rewrite them
+makeSwitch(document.getElementById("switch-units"), useImperial, imperial => {
+	useImperial = imperial;
+	renderImages();
+	updateCursorReadout();
+});
+
+// OFF | Display grid | ON  -> --grid-display: hides the grid and the green 0cm line
+function applyGridDisplay() {
+	const on = cssVar("--grid-display") === "true";
+	document.getElementById("grid").classList.toggle("hidden", !on);
+	drawGrid();   // draws it again after it was hidden
+}
+makeSwitch(document.getElementById("switch-grid"), cssVar("--grid-display") === "true", on => {
+	document.documentElement.style.setProperty("--grid-display", on ? "true" : "false");
+	applyGridDisplay();
+});
+applyGridDisplay();
+
+// OFF | Display height | ON  -> --height-display: hides the orange lines and their text
+makeSwitch(document.getElementById("switch-height"), cssVar("--height-display") === "true", on => {
+	document.documentElement.style.setProperty("--height-display", on ? "true" : "false");
+	document.getElementById("heights").style.display = on ? "" : "none";
+	document.getElementById("extras").style.display  = on ? "" : "none";
+});
+
+// OFF | Display details | ON  -> --label-display: hides the name/type plates
+makeSwitch(document.getElementById("switch-details"), cssVar("--label-display") === "true", on => {
+	document.documentElement.style.setProperty("--label-display", on ? "true" : "false");
+	document.getElementById("labels").style.display = on ? "" : "none";
+});
+
+// GL | CN server dolls | CN  -> --version
+// GL: only the GL images (CN ones are not listed). CN: all images (GL + CN).
+makeSwitch(document.getElementById("switch-version"), cssVar("--version") === "CN", cn => {
+	document.documentElement.style.setProperty("--version", cn ? '"CN"' : '"GL"');
+	rebuildList();
+	setVisibilityAll(() => true);   // shows everything that this version allows
+});
+
+// ---------- UI: rotate ----------
+// step = -1 or +1. Wraps around: below 1 -> --rotation-max, above --rotation-max -> 1
+function rotateImages(step) {
+	const max = parseInt(cssVar("--rotation-max"));
+	for (const img of images) {
+		let r = img.rotation + step;
+		if (r < 1)   r = max;
+		if (r > max) r = 1;
+		img.rotation = r;
+		elements.get(img).src = imageUrl(img);   // new file; onload re-renders when it is in
+	}
+	renderImages();
+}
+
+document.getElementById("rotate-prev").addEventListener("click", () => rotateImages(-1));
+document.getElementById("rotate-next").addEventListener("click", () => rotateImages(+1));
+
+// ---------- UI: spacing slider ----------
+// ranges from --spacing-global-min to --spacing-global-max, starts at --spacing-global
+const spacingSlider = document.getElementById("spacing-slider");
+spacingSlider.min   = parseFloat(cssVar("--spacing-global-min"));
+spacingSlider.max   = parseFloat(cssVar("--spacing-global-max"));
+spacingSlider.value = parseFloat(cssVar("--spacing-global"));
+
+// fills the track up to the thumb (Chrome/Safari; Firefox uses ::-moz-range-progress)
+function updateSliderFill() {
+	const min = +spacingSlider.min, max = +spacingSlider.max;
+	spacingSlider.style.setProperty("--fill", ((spacingSlider.value - min) / (max - min) * 100) + "%");
+}
+updateSliderFill();
+
+spacingSlider.addEventListener("input", () => {
+	updateSliderFill();
+	document.documentElement.style.setProperty("--spacing-global", spacingSlider.value + "px");
+	renderImages();   // re-places the images and the height lines with the new spacing
+});
+
+// ---------- UI: image list (left panel) ----------
+// Lists every image grouped by name, then by type. The order only affects the list,
+// not the images (the images use the sorting above).
+const sidebar       = document.getElementById("sidebar");
+const sidebarToggle = document.getElementById("sidebar-toggle");
+const listEl        = document.getElementById("img-list");
+const searchEl      = document.getElementById("img-search");
+const listGroups    = [];   // { nameLower, el, cb, items: [{ img, cb }] }
+const collapsedNames = new Set();   // groups the user collapsed (kept when the list is rebuilt)
+
+function makeCheckbox(text) {
+	const label = document.createElement("label");
+	const cb = document.createElement("input");
+	cb.type = "checkbox";
+	const span = document.createElement("span");
+	span.textContent = text;
+	label.append(cb, span);
+	return { label, cb };
+}
+
+function buildList() {
+	const byName = new Map();
+	for (const img of images.filter(versionAllows)) {   // other versions are not listed
+		if (!byName.has(img.name)) byName.set(img.name, []);
+		byName.get(img.name).push(img);
+	}
+
+	const frag = document.createDocumentFragment();
+	for (const name of [...byName.keys()].sort((a, b) => a.localeCompare(b))) {
+		const imgs = byName.get(name).sort((a, b) => a.type.localeCompare(b.type));
+
+		const el   = document.createElement("div");
+		el.className = "grp";
+		const row  = document.createElement("div");
+		row.className = "grp-head";
+		const chev = document.createElement("button");
+		chev.type = "button";
+		chev.className = "chev";
+		chev.textContent = "▾";
+		chev.title = "Collapse / expand";
+		const head = makeCheckbox(name);
+		head.label.className = "grp-name";
+		const count = document.createElement("span");   // shown / total
+		count.className = "count";
+		row.append(chev, head.label, count);
+		const body = document.createElement("div");
+		body.className = "grp-items";
+
+		if (collapsedNames.has(name)) el.classList.add("collapsed");
+		chev.addEventListener("click", () => {
+			el.classList.toggle("collapsed");
+			if (el.classList.contains("collapsed")) collapsedNames.add(name);
+			else collapsedNames.delete(name);
+		});
+
+		const group = { nameLower: name.toLowerCase(), el, cb: head.cb, count, items: [] };
+
+		// the group checkbox shows / hides every image of that name
+		head.cb.addEventListener("change", () => {
+			for (const img of imgs) img.visibility = head.cb.checked;
+			syncList();
+			renderImages();
+		});
+
+		for (const img of imgs) {
+			const item = makeCheckbox(img.type);
+			item.cb.addEventListener("change", () => {
+				img.visibility = item.cb.checked;
+				syncList();
+				renderImages();
+			});
+			body.appendChild(item.label);
+			group.items.push({ img, cb: item.cb });
+		}
+
+		el.append(row, body);
+		frag.appendChild(el);
+		listGroups.push(group);
+	}
+	listEl.appendChild(frag);
+}
+
+// makes the checkboxes match img.visibility (group: checked / partly / unchecked)
+function syncList() {
+	for (const g of listGroups) {
+		let shown = 0;
+		for (const item of g.items) {
+			item.cb.checked = item.img.visibility;
+			if (item.img.visibility) shown++;
+		}
+		g.cb.checked       = shown === g.items.length;
+		g.cb.indeterminate = shown > 0 && shown < g.items.length;
+		g.count.textContent = shown + "/" + g.items.length;
+	}
+}
+
+// sets visibility of every image with fn(img) -> boolean
+// (images of other versions stay hidden)
+function setVisibilityAll(fn) {
+	for (const img of images) img.visibility = versionAllows(img) && fn(img);
+	syncList();
+	renderImages();
+}
+
+document.getElementById("show-all").addEventListener("click",     () => setVisibilityAll(() => true));
+document.getElementById("hide-all").addEventListener("click",     () => setVisibilityAll(() => false));
+document.getElementById("show-default").addEventListener("click", () => setVisibilityAll(img => img.type.toLowerCase().includes("default")));
+document.getElementById("show-dorm").addEventListener("click",    () => setVisibilityAll(img => img.type.toLowerCase().includes("dorm")));
+
+// search: only whole groups (by img.name) are filtered; just toggles a class, so it is instant
+function applySearch() {
+	const q = searchEl.value.trim().toLowerCase();
+	for (const g of listGroups) g.el.classList.toggle("filtered", q !== "" && !g.nameLower.includes(q));
+}
+searchEl.addEventListener("input", applySearch);
+
+// rebuilds the list, e.g. after the version changed (keeps search text and collapsed groups)
+function rebuildList() {
+	listEl.innerHTML = "";
+	listGroups.length = 0;
+	buildList();
+	syncList();
+	applySearch();
+}
+
+// collapse / expand the panel
+sidebarToggle.addEventListener("click", () => {
+	sidebar.classList.toggle("collapsed");
+	sidebarToggle.textContent = sidebar.classList.contains("collapsed") ? "›" : "‹";
+});
+
+// keep the panel right below the UI bar, which changes height when it wraps
+new ResizeObserver(() => {
+	document.documentElement.style.setProperty("--ui-h", document.getElementById("ui").offsetHeight + "px");
+}).observe(document.getElementById("ui"));
+
+// bottom bar: collapse / expand; the left panel ends above it while it is open
+const footer       = document.getElementById("footer");
+const footerToggle = document.getElementById("footer-toggle");
+function updateFooterH() {
+	const open = !footer.classList.contains("collapsed");
+	document.documentElement.style.setProperty("--footer-h", open ? footer.offsetHeight + "px" : "0px");
+	footerToggle.setAttribute("aria-expanded", open);
+}
+footerToggle.addEventListener("click", () => {
+	footer.classList.toggle("collapsed");
+	updateFooterH();
+});
+new ResizeObserver(updateFooterH).observe(footer);   // the text wraps onto more lines on narrow screens
+
+// ---------- start ----------
+buildList();
+syncList();
+createElements();
+applySort();
+applyView();
+</script>
 </body>
 </html>
