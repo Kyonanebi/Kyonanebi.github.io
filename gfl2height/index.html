@@ -513,6 +513,11 @@ html, body {
 #footer-toggle:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 #footer-toggle svg { width: 14px; height: 14px; transition: transform .18s ease; }
 #footer.collapsed #footer-toggle svg { transform: rotate(180deg); }
+/* less intrusive while collapsed; full strength again on hover / keyboard focus */
+#footer-toggle { transition: opacity .18s ease; }
+#footer.collapsed #footer-toggle { opacity: .35; }
+#footer.collapsed #footer-toggle:hover,
+#footer.collapsed #footer-toggle:focus-visible { opacity: 1; }
 
 /* whole page area; layers are stacked inside it.
    --s / --tx / --ty = current view (scale and translation), set by the zoom code */
