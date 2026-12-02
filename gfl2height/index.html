@@ -384,8 +384,8 @@ html, body {
 #sidebar button { cursor: pointer; touch-action: manipulation; }
 #sidebar button:hover { background: #2e3140; }
 #sidebar input[type="search"] { width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
-#sidebar .sb-buttons { display: flex; flex-wrap: nowrap; gap: 6px; }
-/* Show All / Show Default / Hide All: same look as the top bar buttons */
+#sidebar .sb-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* Show All / Hide All / Show Default / Show Dorm (2x2): same look as the top bar buttons */
 #sidebar .sb-buttons button {
 	white-space: nowrap;
 	font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -644,7 +644,7 @@ html, body {
 			<div class="switch" id="switch-version" role="switch" tabindex="0" aria-checked="false">
 				<span class="side left">GL</span>
 				<span class="mid">CN server dolls</span>
-				<span class="side right">CH</span>
+				<span class="side right">CN</span>
 			</div>
 			<div class="switch" id="switch-units" role="switch" tabindex="0" aria-checked="false">
 				<span class="side left">CM</span>
@@ -697,8 +697,9 @@ html, body {
 	<input type="search" id="img-search" placeholder="Search…" autocomplete="off" spellcheck="false">
 	<div class="sb-buttons">
 		<button id="show-all" type="button">Show All</button>
-		<button id="show-default" type="button">Show Default</button>
 		<button id="hide-all" type="button">Hide All</button>
+		<button id="show-default" type="button">Show Default</button>
+		<button id="show-dorm" type="button">Show Dorm</button>
 	</div>
 	<div id="img-list"></div>
 </div>
@@ -725,7 +726,7 @@ const rawImages = [
 
     { src: "img/Agent Default",                       name: "Agent",       type: "Default",                   offset: 8.15,  height: 161.56, extra: 0,      spacing: "0px",  version: "CH" },
 	{ src: "img/Agent Dorm",                          name: "Agent",       type: "Dorm",                      offset: 5.4,   height: 158.81, extra: 0,      spacing: "0px",  version: "CH" },
-    { src: "img/Agent Violet Nightwitch",             name: "Agent",       type: "Violet Nightwitch",         offset: 7.13,  height: 161.33, extra: 0,      spacing: "0px",  version: "CH" },
+    { src: "img/Agent Violet Nightwitch",             name: "Agent",       type: "Violet Nightwitch",         offset: 7.13,  height: 161.34, extra: 0,      spacing: "0px",  version: "CH" },
 
 	{ src: "img/Alva Default",                        name: "Alva",        type: "Default",                   offset: 4.46,  height: 158.17, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Alva Dorm",                           name: "Alva",        type: "Dorm",                      offset: 5.4,   height: 159.11, extra: 0,      spacing: "0px",  version: "GL" },
@@ -740,16 +741,33 @@ const rawImages = [
 	{ src: "img/Asteria Dorm",                        name: "Asteria",     type: "Dorm",                      offset: 5.4,   height: 160.06, extra: 0,      spacing: "0px",  version: "CH" },
 	{ src: "img/Asteria Winter Night Starry Path",    name: "Asteria",     type: "Winter Night Starry Path",  offset: 4.43,  height: 159.09, extra: 0,      spacing: "0px",  version: "CH" },
 
-	{ src: "img/Balthilde Default",                   name: "Balthilde",   type: "Default",                   offset: 2.53,  height: 138.46, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Balthilde Dorm",                      name: "Balthilde",   type: "Dorm",                      offset: 4.7,   height: 140.63, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Balthilde Default",                   name: "Balthilde",   type: "Default",                   offset: 2.53,  height: 138.47, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Balthilde Dorm",                      name: "Balthilde",   type: "Dorm",                      offset: 4.7,   height: 140.64, extra: 0,      spacing: "0px",  version: "GL" },
 
 	{ src: "img/Basti Default",                       name: "Basti",       type: "Default",                   offset: 3.37,  height: 137.89, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Basti Dorm",                          name: "Basti",       type: "Dorm",                      offset: 4.7,   height: 139.22, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Basti Peach Soda",                    name: "Basti",       type: "Peach Soda",                offset: 4.7,   height: 139.22, extra: 0,      spacing: "0px",  version: "GL" },
 
-	{ src: "img/Belka Default",                       name: "Belka",       type: "Default",                   offset: 5.4,   height: 151.44, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Belka Dorm",                          name: "Belka",       type: "Dorm",                      offset: 5.4,   height: 151.44, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Belka Enchanting Imp",                name: "Belka",       type: "Enchanting Imp",            offset: 5.4,   height: 151.44, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Belka Default",                       name: "Belka",       type: "Default",                   offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Belka Dorm",                          name: "Belka",       type: "Dorm",                      offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Belka Enchanting Imp",                name: "Belka",       type: "Enchanting Imp",            offset: 5.3,   height: 151.45, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cecilia Default",                     name: "Cecilia",     type: "Default",                   offset: 6.54,  height: 161.1,  extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Cecilia Dorm",                        name: "Cecilia",     type: "Dorm",                      offset: 5.3,   height: 159.86, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Cecilia Soothing Respite",            name: "Cecilia",     type: "Soothing Respite",          offset: 2.05,  height: 156.61, extra: 0,      spacing: "0px",  version: "CH" },
+
+	{ src: "img/Centaureissi Default",                name: "Centaureissi",type: "Default",                   offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Dorm",                   name: "Centaureissi",type: "Dorm",                      offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi 50 days with Centaureissi",name: "Centaureissi",type: "50 days with Centaureissi",offset: 3.21, height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Ace Barista",            name: "Centaureissi",type: "Ace Barista",               offset: 4.35,  height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cheeta Default",                      name: "Cheeta",      type: "Default",                   offset: 4.4,   height: 138.92, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheeta Dorm",                         name: "Cheeta",      type: "Dorm",                      offset: 4.4,   height: 139.37, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheeta Sparks on the Circuit",        name: "Cheeta",      type: "Sparks on the Circuit",     offset: 4.4,   height: 138.92, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Cheyanne Default",                    name: "Cheyanne",    type: "Default",                   offset: 4.7,   height: 138.79, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheyanne Dorm",                       name: "Cheyanne",    type: "Dorm",                      offset: 4.7,   height: 138.79, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Cheyanne Maiden Debut",               name: "Cheyanne",    type: "Maiden Debut",              offset: 4.7,   height: 139.17, extra: 0,      spacing: "0px",  version: "GL" },
 
 	{ src: "img/Colphne Default",                     name: "Colphne",     type: "Default",                   offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Colphne Dorm",                        name: "Colphne",     type: "Dorm",                      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
@@ -758,26 +776,38 @@ const rawImages = [
 	{ src: "img/Colphne Doppelganger Default",        name: "Colphne",     type: "Doppelganger Default",      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CH" },
 	{ src: "img/Colphne Doppelganger Dorm",           name: "Colphne",     type: "Doppelganger Dorm",         offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CH" }, 
 
-	{ src: "img/Faelynn Default",                     name: "Faelynn",     type: "Default",                   offset: 10.26, height: 145.45, extra: 155.39, spacing: "0px",  version: "GL" }, 
+	{ src: "img/Daiyan Default",                      name: "Daiyan",      type: "Default",                   offset: 5.7,   height: 170.31, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Daiyan Dorm",                         name: "Daiyan",      type: "Dorm",                      offset: 5.7,   height: 170.31, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Daiyan Narcissus",                    name: "Daiyan",      type: "Narcissus",                 offset: 5.7,   height: 170.21, extra: 0,      spacing: "0px",  version: "GL" },
+
+	{ src: "img/Destroyer Default",                   name: "Destroyer",   type: "Default",                   offset: 11.8,  height: 148.01, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Destroyer Dorm",                      name: "Destroyer",   type: "Dorm",                      offset: 4.4,   height: 140.61, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Destroyer Noir Truffle",              name: "Destroyer",   type: "Noir Truffle",              offset: 6.2,   height: 142.41, extra: 0,      spacing: "0px",  version: "CH" },
+
+	{ src: "img/Dushevnaya Default",                  name: "Dushevnaya",  type: "Default",                   offset: 0,     height: 154.83, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Dushevnaya Dorm",                     name: "Dushevnaya",  type: "Dorm",                      offset: 0,     height: 154.83, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Dushevnaya Tomorrow's Savior",        name: "Dushevnaya",  type: "Tomorrow's Savior",         offset: 2.87,  height: 157.7, extra: 0,       spacing: "0px",  version: "GL" },
+
+	{ src: "img/Faelynn Default",                     name: "Faelynn",     type: "Default",                   offset: 10.3,  height: 145.45, extra: 155.39, spacing: "0px",  version: "GL" }, 
 	{ src: "img/Faelynn Dorm",                        name: "Faelynn",     type: "Dorm",                      offset: 4.7,   height: 139.85, extra: 149.79, spacing: "0px",  version: "GL" }, 
 	{ src: "img/Faelynn Sunkissed Shimmer",           name: "Faelynn",     type: "Sunkissed Shimmer",         offset: 0,     height: 135.15, extra: 145.09, spacing: "0px",  version: "GL" }, 
+
+	{ src: "img/Igla Default",                        name: "Igla",        type: "Default",                   offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Igla Dorm",                           name: "Igla",        type: "Dorm",                      offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Igla Ardent Rose",                    name: "Igla",        type: "Ardent Rose",               offset: 10.44, height: 185.27, extra: 0,      spacing: "0px",  version: "CH" },
 
 	{ src: "img/Klukai Default",                      name: "Klukai",      type: "Default",                   offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
 	{ src: "img/Klukai Dorm",                         name: "Klukai",      type: "Dorm",                      offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
 	{ src: "img/Klukai Astral Luminous",              name: "Klukai",      type: "Astral Luminous",           offset: 5.3,   height: 150.71, extra: 0,      spacing: "0px",  version: "GL" }, 
-	{ src: "img/Klukai Speed Star",                   name: "Klukai",      type: "Speed Star",                offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
 	{ src: "img/Klukai Cerulean Breaker",             name: "Klukai",      type: "Cerulean Breaker",          offset: 2.65,  height: 148.78, extra: 0,      spacing: "0px",  version: "GL" }, 
+	{ src: "img/Klukai Immaculate Service",           name: "Klukai",      type: "Immaculate Service",        offset: 5.3,   height: 151.15, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Klukai Indigo Oath",                  name: "Klukai",      type: "Indigo Oath",               offset: 5.3,   height: 151.35, extra: 0,      spacing: "0px",  version: "GL" }, 
-	{ src: "img/Klukai Immaculate Service",           name: "Klukai",      type: "Immaculate Service",        offset: 5.3,   height: 151.15, extra: 0,      spacing: "0px",  version: "GL" }, 
-
-	{ src: "img/Igla Default",                        name: "Igla",        type: "Default",                   offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CH" },
-	{ src: "img/Igla Ardent Rose",                    name: "Igla",        type: "Ardent Rose",               offset: 10.44, height: 185.27, extra: 0,      spacing: "0px",  version: "CH" },
-	{ src: "img/Igla Dorm",                           name: "Igla",        type: "Dorm",                      offset: 6.5,   height: 181.33, extra: 0,      spacing: "0px",  version: "CH" },
+	{ src: "img/Klukai Speed Star",                   name: "Klukai",      type: "Speed Star",                offset: 5.3,   height: 150.93, extra: 0,      spacing: "0px",  version: "GL" }, 
 
 	{ src: "img/Voymastina Default",                  name: "Voymastina",  type: "Default",                   offset: 6.5,   height: 181.05, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Voymastina Dorm",                     name: "Voymastina",  type: "Dorm",                      offset: 6.5,   height: 181.05, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Voymastina Erwin",                    name: "Voymastina",  type: "Erwin",                     offset: 2.75,  height: 177.29, extra: 0,      spacing: "0px",  version: "GL" }, 
 	{ src: "img/Voymastina B-ROBO Voymawari",         name: "Voymastina",  type: "B-ROBO Voymawari",          offset: 2.6,   height: 177.15, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Voymastina Erwin",                    name: "Voymastina",  type: "Erwin",                     offset: 2.75,  height: 177.29, extra: 0,      spacing: "0px",  version: "GL" }, 
 ];
 
 // which images belong to the current --version:
@@ -1300,7 +1330,7 @@ makeSwitch(document.getElementById("switch-details"), cssVar("--label-display") 
 	document.getElementById("labels").style.display = on ? "" : "none";
 });
 
-// GL | CN server dolls | CH  -> --version
+// GL | CN server dolls | CN  -> --version
 // GL: only the GL images (CH ones are not listed). CH: all images (GL + CH).
 makeSwitch(document.getElementById("switch-version"), cssVar("--version") === "CH", ch => {
 	document.documentElement.style.setProperty("--version", ch ? '"CH"' : '"GL"');
@@ -1451,7 +1481,8 @@ function setVisibilityAll(fn) {
 
 document.getElementById("show-all").addEventListener("click",     () => setVisibilityAll(() => true));
 document.getElementById("hide-all").addEventListener("click",     () => setVisibilityAll(() => false));
-document.getElementById("show-default").addEventListener("click", () => setVisibilityAll(img => img.type.toLowerCase() === "default"));
+document.getElementById("show-default").addEventListener("click", () => setVisibilityAll(img => img.type.toLowerCase().includes("default")));
+document.getElementById("show-dorm").addEventListener("click",    () => setVisibilityAll(img => img.type.toLowerCase().includes("dorm")));
 
 // search: only whole groups (by img.name) are filtered; just toggles a class, so it is instant
 function applySearch() {
