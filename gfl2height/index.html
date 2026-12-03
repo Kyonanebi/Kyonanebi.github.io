@@ -659,6 +659,23 @@ html, body {
 }
 #labels .tag .name { font-weight: 600; color: rgba(252, 252, 252, 0.6); }
 #labels .tag .type { font-size: 12px; margin-top: 6px; color:  rgba(252, 252, 252, 0.6); }
+/* version badge next to the type: rounded square with the letters cut out (see-through) */
+#labels .tag .ver {
+	display: block;          /* always on its own line, centered under the type */
+	width: 19px;
+	height: 12px;
+	margin: 4px auto 0;
+	-webkit-mask: var(--ver-mask) center / 100% 100% no-repeat;
+	        mask: var(--ver-mask) center / 100% 100% no-repeat;
+}
+#labels .tag .ver.CN {
+	background: rgba(220, 50, 50, 0.3);
+	--ver-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 14'><mask id='m'><rect width='22' height='14' rx='3' fill='white'/><text x='11' y='10.6' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='10.5' stroke='black' stroke-width='0.5'>CN</text></mask><rect width='22' height='14' rx='3' fill='white' mask='url(%23m)'/></svg>");
+}
+#labels .tag .ver.GL {
+	background: rgba(50, 120, 230, 0.3);
+	--ver-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 14'><mask id='m'><rect width='22' height='14' rx='3' fill='white'/><text x='11' y='10.6' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='10.5' stroke='black' stroke-width='0.5'>GL</text></mask><rect width='22' height='14' rx='3' fill='white' mask='url(%23m)'/></svg>");
+}
 </style>
 </head>
 <body>
@@ -1127,6 +1144,12 @@ function renderLabels(placed) {
 		const type = document.createElement("div");
 		type.className = "type";
 		type.textContent = img.type;
+		if (img.version === "CN" || img.version === "GL") {
+			const ver = document.createElement("span");
+			ver.className = "ver " + img.version;
+			ver.title = img.version;
+			type.appendChild(ver);
+		}
 
 		tag.append(name, type);
 		layer.appendChild(tag);
