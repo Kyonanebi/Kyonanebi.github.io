@@ -781,6 +781,32 @@ function cssVar(name) {
 	return rootStyle.getPropertyValue(name).trim().replace(/^["']|["']$/g, "");
 }
 
+// ---------- URL parameters (e.g. index.html?v=CN&s=off&u=ft) ----------
+// v = GL | CN    -> CN server dolls (--version)
+// s = on | off   -> shoe offset (--offset-display)
+// u = cm | ft    -> units (useImperial)
+// missing or unknown values keep the defaults from the CSS / script
+const urlParams = new URLSearchParams(location.search);
+
+// the value of ?key=..., lowercased, if it is one of `allowed`; otherwise null
+function urlParam(key, allowed) {
+	const val = (urlParams.get(key) || "").toLowerCase();
+	return allowed.includes(val) ? val : null;
+}
+
+// writes ?key=value into the address bar (no reload, no new history entry)
+function setUrlParam(key, value) {
+	const url = new URL(location.href);
+	url.searchParams.set(key, value);
+	try { history.replaceState(null, "", url); } catch (e) { /* some browsers block this on file:// */ }
+}
+
+const urlV = urlParam("v", ["gl", "cn"]);
+if (urlV) document.documentElement.style.setProperty("--version", `"${urlV.toUpperCase()}"`);
+
+const urlS = urlParam("s", ["on", "off"]);
+if (urlS) document.documentElement.style.setProperty("--offset-display", urlS === "on" ? "true" : "false");
+
 // ---------- raw image data ----------
 const rawImages = [
 
@@ -818,10 +844,10 @@ const rawImages = [
 	{ src: "img/Cecilia Dorm",                        name: "Cecilia",     type: "Dorm",                      offset: 5.3,   height: 159.86, extra: 0,      spacing: "0px",  version: "CN" },
 	{ src: "img/Cecilia Soothing Respite",            name: "Cecilia",     type: "Soothing Respite",          offset: 2.05,  height: 156.61, extra: 0,      spacing: "0px",  version: "CN" },
 
-	{ src: "img/Centaureissi Default",                name: "Centaureissi",type: "Default",                   offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Centaureissi Dorm",                   name: "Centaureissi",type: "Dorm",                      offset: 5.3,   height: 158.93, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Default",                name: "Centaureissi",type: "Default",                   offset: 5.3,   height: 158.98, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Dorm",                   name: "Centaureissi",type: "Dorm",                      offset: 5.3,   height: 158.98, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Centaureissi 50 days with Centaureissi",name: "Centaureissi",type: "50 days with Centaureissi",offset: 3.21, height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Centaureissi Ace Barista",            name: "Centaureissi",type: "Ace Barista",               offset: 4.35,  height: 157.97, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Centaureissi Ace Barista",            name: "Centaureissi",type: "Ace Barista",               offset: 4.35,  height: 158.03, extra: 0,      spacing: "0px",  version: "GL" },
 
 	{ src: "img/Cheeta Default",                      name: "Cheeta",      type: "Default",                   offset: 4.4,   height: 138.92, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Cheeta Dorm",                         name: "Cheeta",      type: "Dorm",                      offset: 4.4,   height: 139.37, extra: 0,      spacing: "0px",  version: "GL" },
@@ -833,7 +859,7 @@ const rawImages = [
 
 	{ src: "img/Colphne Default",                     name: "Colphne",     type: "Default",                   offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Colphne Dorm",                        name: "Colphne",     type: "Dorm",                      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
-	{ src: "img/Colphne's Training Outfit",           name: "Colphne",     type: "Colphne's Training Outfit", offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
+	{ src: "img/Colphne Colphne's Training Outfit",   name: "Colphne",     type: "Colphne's Training Outfit", offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Colphne Silent Heart",                name: "Colphne",     type: "Silent Heart",              offset: 4.4,   height: 140.63, extra: 0,      spacing: "0px",  version: "GL" },
 	{ src: "img/Colphne Doppelganger Default",        name: "Colphne",     type: "Doppelganger Default",      offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CN" },
 	{ src: "img/Colphne Doppelganger Dorm",           name: "Colphne",     type: "Doppelganger Dorm",         offset: 4.4,   height: 140.57, extra: 0,      spacing: "0px",  version: "CN" }, 
@@ -887,9 +913,9 @@ const images = rawImages.map(img => ({
 }));
 
 // ---------- sorting ----------
-// height used for sorting: with or without offset, depending on --offset-display
+// height used for sorting: the same value as the displayed height (see currentHeight)
 function sortHeight(img) {
-	return cssVar("--offset-display") === "true" ? img.height - img.offset : img.height;
+	return currentHeight(img);
 }
 
 // sorts `images` in place.
@@ -963,14 +989,20 @@ function renderImages() {
 	renderLabels(placed);
 }
 
+// rounds to 2 decimals (the precision of the data), removing floating point noise:
+// e.g. 145.45 - 10.3 = 135.14999999999998 in JS, which toFixed(1) would show as 135.1
+function round2(cm) {
+	return Math.round(cm * 100) / 100;
+}
+
 // current height of an image in cm: height, minus offset if --offset-display is true
 function currentHeight(img) {
-	return cssVar("--offset-display") === "true" ? img.height - img.offset : img.height;
+	return round2(cssVar("--offset-display") === "true" ? img.height - img.offset : img.height);
 }
 
 // Units switch: only changes how lengths are written (orange + blue labels, cursor readout).
 // All positions and calculations stay in cm.
-let useImperial = false;   // default: cm
+let useImperial = urlParam("u", ["cm", "ft"]) === "ft";   // default: cm; ?u=ft in the URL starts in ft/in
 
 // cm -> "5′ 7″" (feet + whole inches)
 function formatFeetInches(cm) {
@@ -1026,7 +1058,7 @@ function renderHeights(placed) {
 // Works like renderHeights(): same offset rule, same width, same show/hide switch,
 // and sits at exactly the same x position; only its shape differs (tick at the right end).
 function currentExtra(img) {
-	return cssVar("--offset-display") === "true" ? img.extra - img.offset : img.extra;
+	return round2(cssVar("--offset-display") === "true" ? img.extra - img.offset : img.extra);
 }
 
 function renderExtras(placed) {
@@ -1357,12 +1389,14 @@ makeSwitch(document.getElementById("switch-sort-order"), !sortDescending, right 
 // OFF | Shoe offset | ON  -> --offset-display; heights change, so re-sort and redraw
 makeSwitch(document.getElementById("switch-offset"), cssVar("--offset-display") === "true", on => {
 	document.documentElement.style.setProperty("--offset-display", on ? "true" : "false");
+	setUrlParam("s", on ? "on" : "off");
 	applySort();
 });
 
 // CM | Units | FT/IN  -> only the text of the orange height labels; redraw to rewrite them
 makeSwitch(document.getElementById("switch-units"), useImperial, imperial => {
 	useImperial = imperial;
+	setUrlParam("u", imperial ? "ft" : "cm");
 	renderImages();
 	updateCursorReadout();
 });
@@ -1396,6 +1430,7 @@ makeSwitch(document.getElementById("switch-details"), cssVar("--label-display") 
 // GL: only the GL images (CN ones are not listed). CN: all images (GL + CN).
 makeSwitch(document.getElementById("switch-version"), cssVar("--version") === "CN", cn => {
 	document.documentElement.style.setProperty("--version", cn ? '"CN"' : '"GL"');
+	setUrlParam("v", cn ? "CN" : "GL");
 	rebuildList();
 	setVisibilityAll(() => true);   // shows everything that this version allows
 });
