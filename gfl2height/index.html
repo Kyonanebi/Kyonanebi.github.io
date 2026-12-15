@@ -8,6 +8,7 @@
 :root {
 	/* general */
 	--version: "GL";
+	--filter: "default";   /* "default" | "dorm" | "all"  (left panel Show buttons) */
 	--offset-display: true;
 	--grid-display: true;
 	--height-display: true;
@@ -440,6 +441,22 @@ html, body {
 }
 #sidebar .sb-buttons button:active { transform: translateY(1px); }
 #sidebar .sb-buttons button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+/* Show All / Show Default / Show Dorm are toggles for --filter: same look as the
+   Customize > Server version toggles (selected = accent highlight, others = grey "off") */
+#sidebar .sb-buttons button.filter {
+	color: #a3a9b6;
+	background: linear-gradient(180deg, rgba(71, 75, 87, .5), rgba(58, 62, 73, .5));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+	transition: color .2s ease, border-color .15s ease, background .2s ease, box-shadow .2s ease;
+}
+#sidebar .sb-buttons button.filter:hover { color: #c5cad6; border-color: rgba(255, 255, 255, .28); }
+#sidebar .sb-buttons button.filter.on,
+#sidebar .sb-buttons button.filter.on:hover {
+	color: #0b1a2e;
+	background: linear-gradient(180deg, #8cc4ff, var(--ui-accent));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+	border-color: rgba(255, 255, 255, .12);
+}
 
 /* width 0 + min-width 100%: the list fills the panel but never makes it wider */
 /* right padding keeps the counts clear of overlay scrollbars; the extra width spills into the sidebar's own padding */
@@ -803,10 +820,10 @@ html, body {
 	<button id="sidebar-toggle" type="button" title="Show / hide the image list">›</button>
 	<input type="search" id="img-search" placeholder="Search…" autocomplete="off" spellcheck="false">
 	<div class="sb-buttons">
-		<button id="show-all" type="button">Show All</button>
+		<button id="show-all" class="filter" data-filter="all" type="button" aria-pressed="false">Show All</button>
 		<button id="hide-all" type="button">Hide All</button>
-		<button id="show-default" type="button">Show Default</button>
-		<button id="show-dorm" type="button">Show Dorm</button>
+		<button id="show-default" class="filter" data-filter="default" type="button" aria-pressed="false">Show Default</button>
+		<button id="show-dorm" class="filter" data-filter="dorm" type="button" aria-pressed="false">Show Dorm</button>
 	</div>
 	<div id="img-list"></div>
 </div>
@@ -841,6 +858,7 @@ function cssVar(name) {
 // v = GL | CN | GLCN | NONE -> server version toggles (--version)
 // s = on | off   -> shoe offset (--offset-display)
 // u = cm | ft    -> units (useImperial)
+// f = default | dorm | all -> image filter (--filter, left panel Show buttons)
 // missing or unknown values keep the defaults from the CSS / script
 const urlParams = new URLSearchParams(location.search);
 
@@ -862,6 +880,9 @@ if (urlV) document.documentElement.style.setProperty("--version", `"${urlV.toUpp
 
 const urlS = urlParam("s", ["on", "off"]);
 if (urlS) document.documentElement.style.setProperty("--offset-display", urlS === "on" ? "true" : "false");
+
+const urlF = urlParam("f", ["default", "dorm", "all"]);
+if (urlF) document.documentElement.style.setProperty("--filter", `"${urlF}"`);
 
 // ---------- raw image data ----------
 const rawImages = [
@@ -1044,6 +1065,24 @@ const rawImages = [
 	{ src: "img/Lotta Dorm",                             name: "Lotta",            type: "Dorm",                      offset: 4.4,  height: 139.53, extra: 0,      spacing: "0px", version: "GLCN" },	
 	{ src: "img/Lotta Athletics Rookie",                 name: "Lotta",            type: "Athletics Rookie",          offset: 4.4,  height: 139.53, extra: 0,      spacing: "0px", version: "GLCN" },
 
+	{ src: "img/Makiatto Default",                       name: "Makiatto",         type: "Default",                   offset: 5.4,  height: 159.27, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Makiatto Dorm",                          name: "Makiatto",         type: "Dorm",                      offset: 5.4,  height: 159.27, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Makiatto Embroidered Bamboo, Blooming Shadow",name: "Makiatto",    type: "Embroidered Bamboo, Blooming Shadow",offset: 2.4,  height: 155.95, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Makiatto Ballroom Interlude",            name: "Makiatto",         type: "Ballroom Interlude",        offset: 5,    height: 158.89, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Makiatto Steamy Vacance",                name: "Makiatto",         type: "Steamy Vacance",            offset: 2.8,  height: 156.7,  extra: 0,      spacing: "0px", version: "GLCN" },
+
+	{ src: "img/Mechty Default",                         name: "Mechty",           type: "Default",                   offset: 4.4,  height: 139.07, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mechty Dorm",                            name: "Mechty",           type: "Dorm",                      offset: 4.4,  height: 139.07, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mechty Dreamy Dormouse",                 name: "Mechty",           type: "Dreamy Dormouse",           offset: 4.4,  height: 139.07, extra: 0,      spacing: "0px", version: "GLCN" },
+
+	{ src: "img/Mityl Default",                          name: "Mityl",            type: "Default",                   offset: 4.4,  height: 150.96, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mityl Dorm",                             name: "Mityl",            type: "Dorm",                      offset: 5.3,  height: 151.86, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mityl 90s Sunset Memories",              name: "Mityl",            type: "90s Sunset Memories",       offset: 3.8,  height: 150.36, extra: 0,      spacing: "0px", version: "GLCN" },
+
+	{ src: "img/Mosin-Nagant Default",                   name: "Mosin-Nagant",     type: "Default",                   offset: 5.4,  height: 159.05, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mosin-Nagant Dorm",                      name: "Mosin-Nagant",     type: "Dorm",                      offset: 5.4,  height: 159.05, extra: 0,      spacing: "0px", version: "GLCN" },
+	{ src: "img/Mosin-Nagant Siberian Slide",            name: "Mosin-Nagant",     type: "Siberian Slide",            offset: 5.4,  height: 159.05, extra: 0,      spacing: "0px", version: "GLCN" },
+
 	{ src: "img/Voymastina Default",                     name: "Voymastina",       type: "Default",                   offset: 6.5,  height: 181.05, extra: 0,      spacing: "0px", version: "GLCN" },
 	{ src: "img/Voymastina Dorm",                        name: "Voymastina",       type: "Dorm",                      offset: 6.5,  height: 181.05, extra: 0,      spacing: "0px", version: "GLCN" },
 	{ src: "img/Voymastina B-ROBO Voymawari",            name: "Voymastina",       type: "B-ROBO Voymawari",          offset: 2.6,  height: 177.15, extra: 0,      spacing: "0px", version: "GLCN" },
@@ -1062,11 +1101,18 @@ function versionAllows(img) {
 	return (showGL && v.includes("GL")) || (showCN && v.includes("CN"));
 }
 
+// image filter (--filter): "default" / "dorm" = only images whose type contains that word, "all" = everything
+// set by the Show All / Show Default / Show Dorm buttons, applied before the first render
+function filterAllows(img) {
+	const f = cssVar("--filter").toLowerCase();
+	return f === "all" || img.type.toLowerCase().includes(f);
+}
+
 // ---------- final data: raw data + added properties ----------
 const images = rawImages.map(img => ({
 	...img,
 	rotation:   parseFloat(cssVar("--rotation-global")),
-	visibility: versionAllows(img),
+	visibility: versionAllows(img) && filterAllows(img),
 }));
 
 // ---------- sorting ----------
@@ -1630,7 +1676,7 @@ function onVersionToggle(on) {
 	applyVersion();
 	for (const img of images) {
 		if (!versionAllows(img)) img.visibility = false;   // no server of this image is on
-		else if (on) img.visibility = true;                // a server was turned on: show every allowed image
+		else if (on) img.visibility = filterAllows(img);   // a server was turned on: show every allowed image (matching --filter)
 		// turned off but still allowed: keeps its current visibility
 	}
 	rebuildList();   // lists only the allowed images (also syncs the checkboxes)
@@ -1780,10 +1826,28 @@ function setVisibilityAll(fn) {
 	renderImages();
 }
 
-document.getElementById("show-all").addEventListener("click",     () => setVisibilityAll(() => true));
+// Show buttons: set --filter ("all" / "default" / "dorm"), then show exactly the images it allows
+// the button of the current filter is highlighted (class "on"), like the server version toggles
+function markFilterButtons() {
+	const f = cssVar("--filter").toLowerCase();
+	for (const btn of document.querySelectorAll("#sidebar .sb-buttons button.filter")) {
+		const on = btn.dataset.filter === f;
+		btn.classList.toggle("on", on);
+		btn.setAttribute("aria-pressed", String(on));
+	}
+}
+function setFilter(value) {
+	document.documentElement.style.setProperty("--filter", `"${value}"`);
+	setUrlParam("f", value);
+	markFilterButtons();
+	setVisibilityAll(filterAllows);
+}
+markFilterButtons();   // initial state from --filter (or ?f=)
+
+document.getElementById("show-all").addEventListener("click",     () => setFilter("all"));
 document.getElementById("hide-all").addEventListener("click",     () => setVisibilityAll(() => false));
-document.getElementById("show-default").addEventListener("click", () => setVisibilityAll(img => img.type.toLowerCase().includes("default")));
-document.getElementById("show-dorm").addEventListener("click",    () => setVisibilityAll(img => img.type.toLowerCase().includes("dorm")));
+document.getElementById("show-default").addEventListener("click", () => setFilter("default"));
+document.getElementById("show-dorm").addEventListener("click",    () => setFilter("dorm"));
 
 // search: only whole groups (by img.name) are filtered; just toggles a class, so it is instant
 function applySearch() {
