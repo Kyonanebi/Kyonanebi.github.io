@@ -1140,11 +1140,12 @@ function versionAllows(img) {
 	return (showGL && v.includes("GL")) || (showCN && v.includes("CN"));
 }
 
-// image filter (--filter): "default" / "dorm" = only images whose type contains that word, "all" = everything
+// image filter (--filter): "default" / "dorm" = only images whose type contains that whole word
+// ("Gnosis Dorm" yes, "Dreamy Dormouse" no), "all" = everything
 // set by the Show All / Show Default / Show Dorm buttons, applied before the first render
 function filterAllows(img) {
 	const f = cssVar("--filter").toLowerCase();
-	return f === "all" || img.type.toLowerCase().includes(f);
+	return f === "all" || img.type.toLowerCase().split(/[^a-z0-9]+/).includes(f);
 }
 
 // ---------- final data: raw data + added properties ----------
@@ -1181,7 +1182,17 @@ function imageUrl(img) {
 	return img.src + "000" + img.rotation + ".webp";
 }
 
+// starts loading the file for the current rotation, unless it is already set.
+// Only called for visible images (see renderImages), so hidden ones are never downloaded
+function loadImage(img, el) {
+	const url = imageUrl(img);
+	if (el.dataset.url === url) return;
+	el.dataset.url = url;
+	el.src = url;   // onload re-renders when it is in
+}
+
 // each <img> is created once and kept, so sorting never reloads or resizes it
+// (created without a src: the file is loaded when the image is first shown)
 function createElements() {
 	const scale = parseFloat(cssVar("--image-scale"));
 	for (const img of images) {
@@ -1192,7 +1203,6 @@ function createElements() {
 			el.classList.add("ready");
 			renderImages();   // the width is known now, so the height lines can be centered
 		};
-		el.src = imageUrl(img);
 		el.alt = img.name + " " + img.type;
 		imagesLayer.appendChild(el);
 		elements.set(img, el);
@@ -1212,7 +1222,12 @@ function renderImages() {
 		const el = elements.get(img);
 		imagesLayer.appendChild(el);   // moves it, keeps stacking order = sort order
 		el.style.display = img.visibility ? "" : "none";
-		if (!img.visibility) continue;
+		if (!img.visibility) {
+			// rotated while hidden: don't flash the old rotation when it is shown again
+			if (el.dataset.url !== imageUrl(img)) el.classList.remove("ready");
+			continue;
+		}
+		loadImage(img, el);
 
 		// with offsets on, the image is moved down by img.offset (cm -> px)
 		el.style.setProperty("--img-offset", useOffset ? img.offset * pxPerCm + "px" : "0px");
@@ -1733,9 +1748,8 @@ function rotateImages(step) {
 		if (r < 1)   r = max;
 		if (r > max) r = 1;
 		img.rotation = r;
-		elements.get(img).src = imageUrl(img);   // new file; onload re-renders when it is in
 	}
-	renderImages();
+	renderImages();   // loads the new files, only for visible images
 }
 
 document.getElementById("rotate-prev").addEventListener("click", () => rotateImages(-1));
