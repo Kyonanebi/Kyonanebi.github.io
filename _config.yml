@@ -1,0 +1,3 @@
+exclude:
+  - gfl2height
+  - wrangler.jsonc
