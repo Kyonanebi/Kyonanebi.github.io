@@ -1188,7 +1188,17 @@ function loadImage(img, el) {
 	const url = imageUrl(img);
 	if (el.dataset.url === url) return;
 	el.dataset.url = url;
-	el.src = url;   // onload re-renders when it is in
+
+	// load it off-page first: only a file that loaded is put into the visible <img>,
+	// so the browser never gets to draw its broken image icon + text
+	const loader = new Image();
+	loader.onload = () => {
+		if (el.dataset.url === url) el.src = url;   // el.onload re-renders when it is in
+	};
+	loader.onerror = () => {   // missing file: show nothing, but keep the image's place
+		if (el.dataset.url === url) el.classList.remove("ready");
+	};
+	loader.src = url;
 }
 
 // each <img> is created once and kept, so sorting never reloads or resizes it
@@ -1203,6 +1213,7 @@ function createElements() {
 			el.classList.add("ready");
 			renderImages();   // the width is known now, so the height lines can be centered
 		};
+		el.style.width = "0px";   // until loaded, so the hidden alt text can't shift the labels
 		el.alt = img.name + " " + img.type;
 		imagesLayer.appendChild(el);
 		elements.set(img, el);
@@ -1217,7 +1228,9 @@ function renderImages() {
 	const useOffset  = cssVar("--offset-display") === "true";
 
 	const placed = [];   // visible images with their x position (left edge), for the height layer
-	let center = null;   // spacing is measured center-to-center, so image widths don't matter
+	// spacing is measured center-to-center, so image widths don't matter.
+	// the first center is one spacing away from the left edge, like between two images
+	let center = Math.max(spacingMin, spacingG);
 	for (const img of images) {
 		const el = elements.get(img);
 		imagesLayer.appendChild(el);   // moves it, keeps stacking order = sort order
@@ -1233,7 +1246,6 @@ function renderImages() {
 		el.style.setProperty("--img-offset", useOffset ? img.offset * pxPerCm + "px" : "0px");
 		// width is set in onload; 0 until then (renderImages runs again once it loads)
 		const w = parseFloat(el.style.width) || 0;
-		if (center === null) center = w / 2;   // first image: left edge stays at 0, as before
 		const x = center - w / 2;   // left edge, so the image is centered on `center`
 		el.style.left = x + "px";
 		placed.push({ img, el, x });
