@@ -62,12 +62,13 @@
     #skills img { width: 58px; height: 58px; border-radius: 8px; background: #2a2d34; }
 
     /* Middle: rotation */
-    #middle { width: 474px; display: grid; gap: 16px; }
+    #middle { width: min(474px, 100%); display: grid; gap: 16px; }
     #rotation { display: flex; align-items: center; justify-content: space-between; }
     .arrow { color: #f26c1c; font-size: 24px; }
     .slot {
-      width: 72px;
-      height: 72px;
+      flex: 0 1 72px;
+      min-width: 0;
+      aspect-ratio: 1;
       border: 2px dashed #4a4f57;
       border-radius: 12px;
       background: #2a2d34;
@@ -93,7 +94,7 @@
     .skill { cursor: grab; }
 
     /* Right: placeholder group, search, all dolls */
-    #panel { flex: 1; min-width: 320px; display: grid; gap: 16px; }
+    #panel { flex: 1; min-width: min(320px, 100%); display: grid; gap: 16px; }
     .heads { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
     #group {
       min-height: 84px;
@@ -105,7 +106,15 @@
 
     .head { width: 64px; height: 64px; border-radius: 10px; background: #2a2d34; cursor: grab; }
     .slot .head { display: block; width: 100%; height: 100%; }
+    .head, .skill { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .ghost { position: fixed; z-index: 10; margin: 0; opacity: 0.85; pointer-events: none; transform: translate(-50%, -50%); }
     .drag-over { border-color: #f26c1c !important; }
+
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      main { gap: 24px; }
+      #middle, #panel { flex-basis: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -279,10 +288,15 @@
       img.title = onRemove ? `${img.alt} (drag out to remove)` : img.alt;
       img.draggable = true;
       img.addEventListener("dragstart", (e) => {
+        if (touching) {
+          e.preventDefault();   // touch drags are handled by enableTouchDrag
+          return;
+        }
         dragged = { ...data, onRemove };
         e.dataTransfer.setData("text/plain", img.alt);
       });
-      img.addEventListener("dragend", () => { dragged = null; });
+      img.addEventListener("dragend", endDrag);
+      enableTouchDrag(img, { ...data, onRemove });
       return img;
     }
 
@@ -294,34 +308,129 @@
     }
 
     // Accepts only drags of the given type ("head" or "skill").
+    const dropZones = [];
     function makeDropZone(element, type, onDrop) {
-      element.addEventListener("dragover", (e) => {
-        if (dragged?.type !== type) return;
-        e.preventDefault();
-        element.classList.add("drag-over");
-      });
-      element.addEventListener("dragleave", (e) => {
-        if (!element.contains(e.relatedTarget)) element.classList.remove("drag-over");
-      });
-      element.addEventListener("drop", (e) => {
-        e.preventDefault();
-        element.classList.remove("drag-over");
-        if (dragged?.type !== type) return;
-        onDrop(dragged, e);
-        dragged = null;
-      });
+      dropZones.push({ element, type, onDrop });
     }
 
-    // A placed icon dropped anywhere that didn't accept it is removed.
+    function findZone(target) {
+      return dropZones.find(({ element, type }) => type === dragged?.type && element.contains(target));
+    }
+
+    function highlightZone(zone) {
+      dropZones.forEach(({ element }) => element.classList.toggle("drag-over", element === zone?.element));
+    }
+
+    function endDrag() {
+      dragged = null;
+      highlightZone(null);
+    }
+
+    // A placed icon dropped anywhere that doesn't accept it is removed.
+    function dropOn(target) {
+      const zone = findZone(target);
+      if (zone) zone.onDrop(dragged, target);
+      else dragged.onRemove?.();
+      endDrag();
+    }
+
+    // Mouse
     document.addEventListener("dragover", (e) => {
-      if (dragged?.onRemove) e.preventDefault();
+      if (!dragged) return;
+      const zone = findZone(e.target);
+      highlightZone(zone);
+      if (zone || dragged.onRemove) e.preventDefault();
     });
     document.addEventListener("drop", (e) => {
       if (!dragged) return;
       e.preventDefault();
-      dragged.onRemove?.();
-      dragged = null;
+      dropOn(e.target);
     });
+
+    // Touch: hold an icon briefly to pick it up; moving sooner scrolls the page as usual.
+    // While dragging near the top or bottom edge the page scrolls by itself.
+    const HOLD_MS = 200;
+    const MOVE_TOLERANCE = 10;
+    const EDGE = 80;
+    const SCROLL_STEP = 12;
+    let touching = false;
+
+    function enableTouchDrag(img, data) {
+      let timer = 0;
+      let ghost = null;
+      let start = null;
+      let point = null;
+
+      const targetAtPoint = () => document.elementFromPoint(point.clientX, point.clientY);
+
+      function follow() {
+        ghost.style.left = `${point.clientX}px`;
+        ghost.style.top = `${point.clientY}px`;
+        highlightZone(findZone(targetAtPoint()));
+      }
+
+      function autoScroll() {
+        if (!ghost) return;
+        if (point.clientY < EDGE) window.scrollBy(0, -SCROLL_STEP);
+        else if (point.clientY > window.innerHeight - EDGE) window.scrollBy(0, SCROLL_STEP);
+        follow();
+        requestAnimationFrame(autoScroll);
+      }
+
+      function pickUp() {
+        const { width, height } = img.getBoundingClientRect();
+        dragged = data;
+        ghost = img.cloneNode();
+        ghost.classList.add("ghost");
+        ghost.style.width = `${width}px`;
+        ghost.style.height = `${height}px`;
+        document.body.append(ghost);
+        autoScroll();
+      }
+
+      function stop() {
+        clearTimeout(timer);
+        ghost?.remove();
+        ghost = null;
+        touching = false;
+      }
+
+      function cancel() {
+        const wasDragging = ghost !== null;
+        stop();
+        if (wasDragging) endDrag();
+      }
+
+      img.addEventListener("touchstart", (e) => {
+        cancel();
+        if (e.touches.length > 1) return;
+        touching = true;
+        start = point = e.touches[0];
+        timer = setTimeout(pickUp, HOLD_MS);
+      }, { passive: true });
+
+      img.addEventListener("touchmove", (e) => {
+        point = e.touches[0];
+        if (ghost) {
+          e.preventDefault();
+          follow();
+        } else if (Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) > MOVE_TOLERANCE) {
+          clearTimeout(timer);
+        }
+      }, { passive: false });
+
+      img.addEventListener("touchend", (e) => {
+        const wasDragging = ghost !== null;
+        stop();
+        if (!wasDragging) return;
+        e.preventDefault();
+        dropOn(targetAtPoint());
+      });
+      img.addEventListener("touchcancel", cancel);
+      img.addEventListener("contextmenu", (e) => {
+        if (touching) e.preventDefault();
+      });
+    }
 
     // The main doll always comes first and can only be changed by dropping a doll on the avatar.
     function renderGroup() {
@@ -372,9 +481,9 @@
       const turn = document.createElement("div");
       turn.className = "turn";
       turn.title = `Turn ${i + 1}`;
-      makeDropZone(turn, "skill", ({ skill, turn: from }, e) => {
+      makeDropZone(turn, "skill", ({ skill, turn: from }, target) => {
         // Dropping on an icon inserts before it, dropping elsewhere adds to the end.
-        const before = turnSkills[i][[...turn.children].indexOf(e.target)];
+        const before = turnSkills[i][[...turn.children].indexOf(target)];
         if (before === skill) return;
         // Moving between turns moves the icon; dragging from the doll copies it in.
         if (from !== null) turnSkills[from].splice(turnSkills[from].indexOf(skill), 1);
