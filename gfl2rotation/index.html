@@ -14,7 +14,7 @@
       font-family: Roboto, "Segoe UI", sans-serif;
     }
     main {
-      max-width: 1240px;
+      max-width: 1320px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
@@ -31,6 +31,20 @@
       font: inherit;
     }
     h2 { margin: 0 0 8px; font-size: 16px; }
+
+    #saveImage {
+      width: 64px;
+      margin-right: -16px;
+      padding: 8px 4px;
+      border: 1px solid #4a4f57;
+      border-radius: 8px;
+      background: #2a2d34;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    #saveImage:hover { border-color: #f26c1c; }
 
     /* Left: main doll */
     #mainDoll { width: 256px; display: grid; gap: 12px; }
@@ -96,6 +110,8 @@
 </head>
 <body>
   <main>
+    <button id="saveImage" type="button">Save as image</button>
+
     <section id="mainDoll">
       <div id="avatar"></div>
       <div id="dollName">Drag a doll here</div>
@@ -483,6 +499,112 @@
     });
     rotationName.addEventListener("input", saveToUrl);
     search.addEventListener("input", renderDollList);
+
+    // Draws the avatar, skills and both rotations to a canvas, copying their position
+    // and style from the page. The save button and the right panel are left out.
+    async function renderImage() {
+      const SCALE = 2;
+      const PADDING = 24;
+      const parts = [document.getElementById("mainDoll"), document.getElementById("middle")];
+      const images = parts.flatMap((part) => [...part.querySelectorAll("img")]);
+      await Promise.all(images.filter((img) => !img.complete).map((img) => new Promise((resolve) => {
+        img.addEventListener("load", resolve);
+        img.addEventListener("error", resolve);
+      })));
+
+      const rects = parts.map((part) => part.getBoundingClientRect());
+      const left = Math.min(...rects.map((r) => r.left)) - PADDING;
+      const top = Math.min(...rects.map((r) => r.top)) - PADDING;
+      const width = Math.max(...rects.map((r) => r.right)) + PADDING - left;
+      const height = Math.max(...rects.map((r) => r.bottom)) + PADDING - top;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * SCALE);
+      canvas.height = Math.round(height * SCALE);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(SCALE, SCALE);
+      ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+      ctx.fillRect(0, 0, width, height);
+      ctx.translate(-left, -top);
+      ctx.textBaseline = "middle";
+
+      const roundedPath = (r, radius, inset = 0) => {
+        ctx.beginPath();
+        ctx.roundRect(r.left + inset, r.top + inset, r.width - 2 * inset, r.height - 2 * inset, Math.max(radius - inset, 0));
+      };
+
+      function drawBox(element) {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        const radius = parseFloat(style.borderTopLeftRadius);
+        const border = parseFloat(style.borderTopWidth);
+        roundedPath(rect, radius);
+        ctx.fillStyle = style.backgroundColor;
+        ctx.fill();
+        if (border > 0) {
+          roundedPath(rect, radius, border / 2);
+          ctx.setLineDash(style.borderTopStyle === "dashed" ? [6, 4] : []);
+          ctx.lineWidth = border;
+          ctx.strokeStyle = style.borderTopColor;
+          ctx.stroke();
+        }
+      }
+
+      function drawPicture(img) {
+        if (!img.naturalWidth) return;
+        const rect = img.getBoundingClientRect();
+        const clip = img.parentElement === avatar ? avatar : img;
+        ctx.save();
+        roundedPath(clip.getBoundingClientRect(), parseFloat(getComputedStyle(clip).borderTopLeftRadius));
+        ctx.clip();
+        ctx.drawImage(img, rect.left, rect.top, rect.width, rect.height);
+        ctx.restore();
+      }
+
+      function drawText(element, text, align) {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        const start = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.left, rect.top, rect.width, rect.height);
+        ctx.clip();
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.fillStyle = style.color;
+        ctx.textAlign = align;
+        ctx.fillText(text, align === "center" ? rect.left + rect.width / 2 : rect.left + start, rect.top + rect.height / 2);
+        ctx.restore();
+      }
+
+      [avatar, ...slots, rotationName, ...turns].forEach(drawBox);
+      images.forEach((img) => {
+        if (img.parentElement !== avatar) drawBox(img);
+        drawPicture(img);
+      });
+      if (mainDoll) drawText(dollName, mainDoll.name, "center");
+      drawText(rotationName, rotationName.value, "left");
+      document.querySelectorAll("#middle .arrow").forEach((arrow) => drawText(arrow, ">", "center"));
+      return canvas;
+    }
+
+    async function saveImage() {
+      const canvas = await renderImage();
+      let data;
+      try {
+        data = canvas.toDataURL("image/png");
+      } catch {
+        // Browsers don't let a page opened as file:// export local images.
+        alert("Can't save the image when the page is opened directly as a file. Open it through a web server (for example VS Code Live Server) and try again.");
+        return;
+      }
+      const link = document.createElement("a");
+      const title = [mainDoll?.name, rotationName.value.trim()].filter(Boolean).join(" - ") || "rotation";
+      link.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.png`;
+      link.href = data;
+      link.click();
+    }
+
+    document.getElementById("saveImage").addEventListener("click", saveImage);
 
     renderDollList();
     loadFromUrl();
