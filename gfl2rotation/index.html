@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GFL2 Rotation</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #1a1b1e;
+      color: #fff;
+      font-family: Roboto, "Segoe UI", sans-serif;
+    }
+    main {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 32px;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #4a4f57;
+      border-radius: 8px;
+      background: #2a2d34;
+      color: inherit;
+      font: inherit;
+    }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+
+    /* Left: main doll */
+    #mainDoll { width: 256px; display: grid; gap: 12px; }
+    #avatar {
+      aspect-ratio: 1;
+      border: 2px dashed #4a4f57;
+      border-radius: 16px;
+      background: #2a2d34;
+      overflow: hidden;
+    }
+    #avatar.filled { border-color: transparent; }
+    #avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    #dollName { text-align: center; font-size: 20px; font-weight: 700; }
+    #skills { display: flex; flex-wrap: wrap; gap: 8px; min-height: 58px; }
+    #skills img { width: 58px; height: 58px; border-radius: 8px; background: #2a2d34; }
+
+    /* Middle: rotation */
+    #middle { width: 474px; display: grid; gap: 16px; }
+    #rotation { display: flex; align-items: center; justify-content: space-between; }
+    .arrow { color: #f26c1c; font-size: 24px; }
+    .slot {
+      width: 72px;
+      height: 72px;
+      border: 2px dashed #4a4f57;
+      border-radius: 12px;
+      background: #2a2d34;
+    }
+    .slot.filled { border-style: solid; }
+
+    /* Turns run left to right and wrap; each arrow stays attached to the turn before it. */
+    #turns { display: flex; flex-wrap: wrap; gap: 8px 4px; }
+    .step { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+    .step .arrow { font-size: 16px; }
+    .turn {
+      min-width: 52px;
+      min-height: 52px;
+      padding: 2px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      border: 2px dashed #4a4f57;
+      border-radius: 10px;
+      background: #2a2d34;
+    }
+    .turn .skill { width: 44px; height: 44px; border-radius: 6px; background: #1a1b1e; }
+    .skill { cursor: grab; }
+
+    /* Right: placeholder group, search, all dolls */
+    #panel { flex: 1; min-width: 320px; display: grid; gap: 16px; }
+    .heads { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
+    #group {
+      min-height: 84px;
+      padding: 8px;
+      border: 2px dashed #4a4f57;
+      border-radius: 12px;
+    }
+    #dollList { max-height: 60vh; overflow-y: auto; }
+
+    .head { width: 64px; height: 64px; border-radius: 10px; background: #2a2d34; cursor: grab; }
+    .slot .head { display: block; width: 100%; height: 100%; }
+    .drag-over { border-color: #f26c1c !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="mainDoll">
+      <div id="avatar"></div>
+      <div id="dollName">Drag a doll here</div>
+      <div id="skills"></div>
+    </section>
+
+    <section id="middle">
+      <div id="rotation" aria-label="Doll rotation"></div>
+      <input id="rotationName" type="text" placeholder="Rotation name" aria-label="Rotation name">
+      <div id="turns" aria-label="Skill rotation"></div>
+    </section>
+
+    <section id="panel">
+      <div>
+        <h2>Placeholder Group:</h2>
+        <div id="group" class="heads"></div>
+      </div>
+      <input id="search" type="search" placeholder="Search dolls" aria-label="Search dolls">
+      <div>
+        <h2>Dolls:</h2>
+        <div id="dollList" class="heads"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Image path: img/avatar_bust/Avatar_Bust_<doll><rarity>.png
+    // id is used in saved URLs: never change or reuse one, give new dolls the next free number.
+    const characters = [
+      { id: 1, doll: "Agent", name: "Agent", rarity: "SSR", weapon: "MachineGun", skills: [1, 2, 3] },
+      { id: 2, doll: "Alva", name: "Alva", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 3, doll: "Andoris", name: "Andoris", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 4, doll: "Asteria", name: "Asteria", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4, 5] },
+      { id: 5, doll: "Balthilde", name: "Balthilde", rarity: "SSR", weapon: "MachineGun", skills: [1, 2, 3] },
+      { id: 6, doll: "Basti", name: "Basti", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 7, doll: "Biyoca", name: "Belka", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 8, doll: "Cecilia", name: "Cecilia", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4, 5] },
+      { id: 9, doll: "Centaureissi", name: "Centaureissi", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 10, doll: "Charolic", name: "Krolik", rarity: "SR", weapon: "Blade", skills: [1, 2, 3] },
+      { id: 11, doll: "Cheeta", name: "Cheeta", rarity: "SR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 12, doll: "Cheyanne", name: "Cheyanne", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 13, doll: "Clukay", name: "Klukai", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 14, doll: "Colphne", name: "Colphne", rarity: "SR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 15, doll: "ColphneDoppelgaenger", name: "Colphne Doppelganger", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 16, doll: "Daiyan", name: "Daiyan", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 17, doll: "Destroyer", name: "Destroyer", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 18, doll: "Dusevnyj", name: "Dushevnaya", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 19, doll: "Eagletta", name: "Eagletta", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3, 4, 5, 6] },
+      { id: 20, doll: "Faelynn", name: "Faelynn", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4] },
+      { id: 21, doll: "Faye", name: "Faye", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 22, doll: "Florence", name: "Florence", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 23, doll: "Groza", name: "Groza", rarity: "SR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 24, doll: "Harpsy", name: "Harpsy", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 25, doll: "Helen", name: "Helen", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 26, doll: "Igla", name: "Igla", rarity: "SSR", weapon: "Blade", skills: [1, 2, 3, 4, 5, 6, 7] },
+      { id: 27, doll: "Jiangyu", name: "Jiangyu", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 28, doll: "Koleda", name: "Koleda", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4] },
+      { id: 29, doll: "Ksenia", name: "Ksenia", rarity: "SR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 30, doll: "Kuro", name: "Kuro", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 31, doll: "Lene", name: "Lainie", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3, 5, 6, 7] },
+      { id: 32, doll: "Lenna", name: "Lenna", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3, 4] },
+      { id: 33, doll: "Leva", name: "Leva", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3, 5] },
+      { id: 34, doll: "Lewis", name: "Lewis", rarity: "SSR", weapon: "MachineGun", skills: [1, 2, 3] },
+      { id: 35, doll: "Lind", name: "Lind", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 36, doll: "Lisbeth", name: "Lisbeth", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 37, doll: "Littara", name: "Littara", rarity: "SR", weapon: "MachineGun", skills: [1, 2, 3] },
+      { id: 38, doll: "Liushih", name: "Liushih", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 39, doll: "Loreley", name: "Loreley", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 40, doll: "Lotta", name: "Lotta", rarity: "SR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 41, doll: "Macqiato", name: "Makiatto", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 42, doll: "Mishty", name: "Mechty", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 5] },
+      { id: 43, doll: "Mityl", name: "Mityl", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 44, doll: "Mosinnagant", name: "Mosin-Nagant", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 45, doll: "Nagant", name: "Nagant", rarity: "SR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 46, doll: "Nemesis", name: "Nemesis", rarity: "SR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 47, doll: "NemesisGnosis", name: "Nemesis Gnosis", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 48, doll: "Nikketa", name: "Nikketa", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 49, doll: "OTs14", name: "OTs-14", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4] },
+      { id: 50, doll: "Papasha", name: "Papasha", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 51, doll: "Peri", name: "Peri", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 52, doll: "Peritya", name: "Peritya", rarity: "SSR", weapon: "MachineGun", skills: [1, 2, 3] },
+      { id: 53, doll: "Phaetusa", name: "Phaetusa", rarity: "SSR", weapon: "Blade", skills: [1, 2, 3] },
+      { id: 54, doll: "Qiongjiu", name: "Qiongjiu", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 55, doll: "Qiuhua", name: "Qiuhua", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 56, doll: "Robella", name: "Robella", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 57, doll: "Sabrina", name: "Sabrina", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 58, doll: "Sakura", name: "Sakura", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 59, doll: "Sextans", name: "Sextans", rarity: "SSR", weapon: "Blade", skills: [1, 2, 3, 4] },
+      { id: 60, doll: "Sharkry", name: "Sharkry", rarity: "SR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 61, doll: "Soppo", name: "Soppo", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3, 4, 5] },
+      { id: 62, doll: "Springfield", name: "Springfield", rarity: "SSR", weapon: "SniperRifle", skills: [1, 2, 3] },
+      { id: 63, doll: "Suomi", name: "Suomi", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 64, doll: "Tololo", name: "Tololo", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 65, doll: "Ullrid", name: "Ullrid", rarity: "SSR", weapon: "Blade", skills: [1, 2, 3, 4] },
+      { id: 66, doll: "Vector", name: "Vector", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+      { id: 67, doll: "Vepley", name: "Vepley", rarity: "SSR", weapon: "Shotgun", skills: [1, 2, 3] },
+      { id: 68, doll: "Voymastina", name: "Voymastina", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 69, doll: "Welrod", name: "Welrod", rarity: "SSR", weapon: "Pistol", skills: [1, 2, 3] },
+      { id: 70, doll: "YooHee", name: "Yoohee", rarity: "SSR", weapon: "AssaultRifle", skills: [1, 2, 3] },
+      { id: 71, doll: "Zhaohui", name: "Zhaohui", rarity: "SSR", weapon: "Submachinegun", skills: [1, 2, 3] },
+    ];
+
+    const avatarBust = ({ doll, rarity }) => `img/avatar_bust/Avatar_Bust_${doll}${rarity}.png`;
+    const avatarHead = ({ doll, rarity }) => `img/avatar_head/Avatar_Head_${doll}${rarity}UP.png`;
+    const attackIcon = ({ weapon }) => `img/skills/Skill_Attack_${weapon}.png`;
+    const activeIcon = ({ doll, rarity }, n) => `img/skills/Skill_${doll}${rarity}_Active_${n}.png`;
+
+    const dollName = document.getElementById("dollName");
+    const avatar = document.getElementById("avatar");
+    const skills = document.getElementById("skills");
+    const rotation = document.getElementById("rotation");
+    const rotationName = document.getElementById("rotationName");
+    const turnRow = document.getElementById("turns");
+    const group = document.getElementById("group");
+    const search = document.getElementById("search");
+    const dollList = document.getElementById("dollList");
+
+    const SLOT_COUNT = 5;
+    const TURN_COUNT = 7;
+    const sorted = [...characters].sort((a, b) => a.name.localeCompare(b.name));
+
+    let mainDoll = null;                               // doll dropped on the avatar
+    let groupDolls = [];                               // dolls dragged into the group
+    const rotationDolls = Array(SLOT_COUNT).fill(null);
+    const turnSkills = Array.from({ length: TURN_COUNT }, () => []);
+    // While dragging: { type: "head", character, slot } or { type: "skill", skill, turn }
+    let dragged = null;
+
+    function makeImage(src, alt) {
+      const img = new Image();
+      img.alt = alt;
+      img.src = src;
+      return img;
+    }
+
+    function showDoll(character) {
+      avatar.className = "filled";
+      const bust = makeImage(avatarBust(character), character.name);
+      bust.draggable = false;
+      avatar.replaceChildren(bust);
+
+      skills.replaceChildren(
+        ...[0, ...character.skills].map((n) => makeSkill({ character, n })),
+      );
+    }
+
+    // Draggable head. slot is set only for heads that sit in a rotation slot.
+    function makeHead(character, { slot = null, onRemove = null } = {}) {
+      const img = makeImage(avatarHead(character), character.name);
+      img.className = "head";
+      return makeDraggable(img, { type: "head", character, slot }, onRemove);
+    }
+
+    // Draggable skill icon. skill is { character, n }, where n = 0 is the weapon attack. turn is set only for icons that sit in a turn.
+    function makeSkill(skill, { turn = null, onRemove = null } = {}) {
+      const { character, n } = skill;
+      const img = n === 0
+        ? makeImage(attackIcon(character), `${character.name}: ${character.weapon} attack`)
+        : makeImage(activeIcon(character, n), `${character.name}: active skill ${n}`);
+      img.className = "skill";
+      return makeDraggable(img, { type: "skill", skill, turn }, onRemove);
+    }
+
+    function makeDraggable(img, data, onRemove) {
+      img.title = onRemove ? `${img.alt} (drag out to remove)` : img.alt;
+      img.draggable = true;
+      img.addEventListener("dragstart", (e) => {
+        dragged = { ...data, onRemove };
+        e.dataTransfer.setData("text/plain", img.alt);
+      });
+      img.addEventListener("dragend", () => { dragged = null; });
+      return img;
+    }
+
+    function makeArrow() {
+      const arrow = document.createElement("span");
+      arrow.className = "arrow";
+      arrow.textContent = ">";
+      return arrow;
+    }
+
+    // Accepts only drags of the given type ("head" or "skill").
+    function makeDropZone(element, type, onDrop) {
+      element.addEventListener("dragover", (e) => {
+        if (dragged?.type !== type) return;
+        e.preventDefault();
+        element.classList.add("drag-over");
+      });
+      element.addEventListener("dragleave", (e) => {
+        if (!element.contains(e.relatedTarget)) element.classList.remove("drag-over");
+      });
+      element.addEventListener("drop", (e) => {
+        e.preventDefault();
+        element.classList.remove("drag-over");
+        if (dragged?.type !== type) return;
+        onDrop(dragged, e);
+        dragged = null;
+      });
+    }
+
+    // A placed icon dropped anywhere that didn't accept it is removed.
+    document.addEventListener("dragover", (e) => {
+      if (dragged?.onRemove) e.preventDefault();
+    });
+    document.addEventListener("drop", (e) => {
+      if (!dragged) return;
+      e.preventDefault();
+      dragged.onRemove?.();
+      dragged = null;
+    });
+
+    // The main doll always comes first and can only be changed by dropping a doll on the avatar.
+    function renderGroup() {
+      const others = groupDolls.filter((c) => c !== mainDoll);
+      group.replaceChildren(
+        ...(mainDoll ? [makeHead(mainDoll)] : []),
+        ...others.map((character) => makeHead(character, {
+          onRemove: () => {
+            groupDolls = groupDolls.filter((c) => c !== character);
+            renderGroup();
+          },
+        })),
+      );
+    }
+
+    const slots = rotationDolls.map((_, i) => {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      makeDropZone(slot, "head", ({ character, slot: from }) => {
+        // Moving between slots swaps them. A doll dragged in from a list is
+        // removed from its old slot, so each doll is in the rotation only once.
+        if (from !== null) rotationDolls[from] = rotationDolls[i];
+        else if (rotationDolls.includes(character)) rotationDolls[rotationDolls.indexOf(character)] = null;
+        rotationDolls[i] = character;
+        renderRotation();
+      });
+      if (i > 0) rotation.append(makeArrow());
+      rotation.append(slot);
+      return slot;
+    });
+
+    function renderRotation() {
+      slots.forEach((slot, i) => {
+        const character = rotationDolls[i];
+        slot.classList.toggle("filled", character !== null);
+        slot.replaceChildren(...(character ? [makeHead(character, {
+          slot: i,
+          onRemove: () => {
+            rotationDolls[i] = null;
+            renderRotation();
+          },
+        })] : []));
+      });
+      saveToUrl();
+    }
+
+    const turns = turnSkills.map((_, i) => {
+      const turn = document.createElement("div");
+      turn.className = "turn";
+      turn.title = `Turn ${i + 1}`;
+      makeDropZone(turn, "skill", ({ skill, turn: from }, e) => {
+        // Dropping on an icon inserts before it, dropping elsewhere adds to the end.
+        const before = turnSkills[i][[...turn.children].indexOf(e.target)];
+        if (before === skill) return;
+        // Moving between turns moves the icon; dragging from the doll copies it in.
+        if (from !== null) turnSkills[from].splice(turnSkills[from].indexOf(skill), 1);
+        const at = before ? turnSkills[i].indexOf(before) : turnSkills[i].length;
+        turnSkills[i].splice(at, 0, { ...skill });
+        renderTurns();
+      });
+      const step = document.createElement("div");
+      step.className = "step";
+      step.append(turn);
+      if (i < TURN_COUNT - 1) step.append(makeArrow());
+      turnRow.append(step);
+      return turn;
+    });
+
+    function renderTurns() {
+      turns.forEach((turn, i) => {
+        turn.replaceChildren(...turnSkills[i].map((skill) => makeSkill(skill, {
+          turn: i,
+          onRemove: () => {
+            turnSkills[i].splice(turnSkills[i].indexOf(skill), 1);
+            renderTurns();
+          },
+        })));
+      });
+      saveToUrl();
+    }
+
+    function renderDollList() {
+      const query = search.value.trim().toLowerCase();
+      dollList.replaceChildren(
+        ...sorted
+          .filter(({ name, doll }) => `${name} ${doll}`.toLowerCase().includes(query))
+          .map((character) => makeHead(character)),
+      );
+    }
+
+    makeDropZone(group, "head", ({ character, slot, onRemove }) => {
+      if (slot !== null) onRemove();   // dragged out of the rotation
+      if (!groupDolls.includes(character)) groupDolls.push(character);
+      renderGroup();
+    });
+
+    const findById = (id) => characters.find((c) => c.id === id) ?? null;
+
+    function selectDoll(character) {
+      mainDoll = character;
+      dollName.textContent = character.name;
+      showDoll(character);
+      renderGroup();
+    }
+
+    // URL format, kept short (the placeholder group is not saved):
+    //   d  selected doll id, base 36
+    //   r  doll id per slot, base 36, "." between slots
+    //   n  rotation name
+    //   s  skills, "." between turns. A digit is a skill of the selected doll (0 = weapon attack),
+    //      a letter plus one more character is a skill of any other doll.
+    const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const CHARS = LETTERS + "0123456789";
+
+    function encodeSkill({ character, n }) {
+      if (character === mainDoll) return String(n);
+      const value = character.id * 10 + n;
+      return LETTERS[Math.floor(value / CHARS.length)] + CHARS[value % CHARS.length];
+    }
+
+    function decodeSkill(code) {
+      let character = mainDoll;
+      let n = Number(code);
+      if (code.length === 2) {
+        const value = LETTERS.indexOf(code[0]) * CHARS.length + CHARS.indexOf(code[1]);
+        character = findById(Math.floor(value / 10));
+        n = value % 10;
+      }
+      return character && (n === 0 || character.skills.includes(n)) ? { character, n } : null;
+    }
+
+    function saveToUrl() {
+      const values = {
+        d: mainDoll?.id.toString(36),
+        r: rotationDolls.map((c) => c?.id.toString(36) ?? "").join(".").replace(/\.+$/, ""),
+        s: turnSkills.map((turn) => turn.map(encodeSkill).join("")).join(".").replace(/\.+$/, ""),
+        n: rotationName.value,
+      };
+      const url = new URL(location.href);
+      url.search = new URLSearchParams(Object.entries(values).filter(([, value]) => value));
+      history.replaceState(null, "", url);
+    }
+
+    // Anything in the URL that doesn't match a known doll or skill is ignored.
+    function loadFromUrl() {
+      const params = new URLSearchParams(location.search);
+      const list = (key) => (params.get(key) ?? "").split(".");
+
+      rotationName.value = params.get("n") ?? "";
+      const selected = findById(parseInt(params.get("d"), 36));
+      list("r").slice(0, SLOT_COUNT).forEach((id, i) => {
+        const character = findById(parseInt(id, 36));
+        if (!rotationDolls.includes(character)) rotationDolls[i] = character;
+      });
+      if (selected) selectDoll(selected);
+      list("s").slice(0, TURN_COUNT).forEach((turn, i) => {
+        const codes = turn.match(/[0-9]|[a-zA-Z][a-zA-Z0-9]/g) ?? [];
+        turnSkills[i].push(...codes.map(decodeSkill).filter(Boolean));
+      });
+      renderRotation();
+      renderTurns();
+    }
+
+    makeDropZone(avatar, "head", ({ character }) => {
+      if (character === mainDoll) return;
+      // Switching to another doll starts a new rotation; the first pick keeps what's there.
+      if (mainDoll) {
+        rotationDolls.fill(null);
+        turnSkills.forEach((turn) => { turn.length = 0; });
+        rotationName.value = "";
+      }
+      selectDoll(character);
+      renderRotation();
+      renderTurns();
+    });
+    rotationName.addEventListener("input", saveToUrl);
+    search.addEventListener("input", renderDollList);
+
+    renderDollList();
+    loadFromUrl();
+  </script>
+</body>
+</html>
