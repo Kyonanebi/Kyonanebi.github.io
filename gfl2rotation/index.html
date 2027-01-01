@@ -12,6 +12,9 @@
       background: #1a1b1e;
       color: #fff;
       font-family: Roboto, "Segoe UI", sans-serif;
+      /* A missed drag must not select the page; text fields stay selectable. */
+      user-select: none;
+      -webkit-user-select: none;
     }
     main {
       max-width: 1320px;
@@ -29,12 +32,14 @@
       background: #2a2d34;
       color: inherit;
       font: inherit;
+      user-select: text;
+      -webkit-user-select: text;
     }
     h2 { margin: 0 0 8px; font-size: 16px; }
 
-    #saveImage {
-      width: 64px;
-      margin-right: -16px;
+    #tools { width: 64px; margin-right: -16px; display: grid; gap: 8px; }
+    #tools button {
+      width: 100%;
       padding: 8px 4px;
       border: 1px solid #4a4f57;
       border-radius: 8px;
@@ -44,10 +49,26 @@
       font-size: 12px;
       cursor: pointer;
     }
-    #saveImage:hover { border-color: #f26c1c; }
+    #tools button:hover { border-color: #f26c1c; }
+    #mode { display: grid; }
+    #mode button:first-child { border-radius: 8px 8px 0 0; }
+    #mode button:last-child { border-radius: 0 0 8px 8px; margin-top: -1px; }
+    #mode button[aria-pressed="true"] { border-color: #f26c1c; background: #f26c1c; color: #1a1b1e; font-weight: 700; }
 
-    /* Left: main doll */
-    #mainDoll { width: 256px; display: grid; gap: 12px; }
+    /* The card: everything that ends up in the saved image. Always 840px wide so the image is the
+       same on every device; on narrower screens it is panned sideways. */
+    #cardArea { width: min(840px, 100%); overflow-x: auto; }
+    #card {
+      width: 840px;
+      display: flex;
+      justify-content: space-between;
+      padding: 20px;
+      border: 2px solid #4a4f57;
+      background: #1f2125;
+    }
+
+    /* Card, left section: main doll */
+    #mainDoll { width: 160px; display: grid; gap: 12px; align-content: start; }
     #avatar {
       aspect-ratio: 1;
       border: 2px dashed #4a4f57;
@@ -58,30 +79,77 @@
     #avatar.filled { border-color: transparent; }
     #avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
     #dollName { text-align: center; font-size: 20px; font-weight: 700; }
-    #skills { display: flex; flex-wrap: wrap; gap: 8px; min-height: 58px; }
-    #skills img { width: 58px; height: 58px; border-radius: 8px; background: #2a2d34; }
 
-    /* Middle: rotation */
-    #middle { width: min(474px, 100%); display: grid; gap: 16px; }
-    #rotation { display: flex; align-items: center; justify-content: space-between; }
+    /* Card, right section: modules, added with the + button */
+    #middle { width: 608px; padding-right: 34px; display: grid; gap: 16px; align-content: start; }
+    #modules { display: grid; gap: 16px; }
+    #modules:empty { display: none; }
+    .module { position: relative; }
+    .module-content { display: grid; gap: 16px; }
+    .module.off .module-content { opacity: 0.5; }
+
+    .module-tools { position: absolute; top: 0; right: -29px; width: 20px; display: grid; }
+    .module-tools > * { width: 20px; height: 18px; margin: 0; }
+    .module-tools input { height: 14px; margin: 2px 0; accent-color: #f26c1c; cursor: pointer; }
+    .module-tools button { padding: 0; border: 0; background: none; color: #a9afb9; cursor: pointer; }
+    .module-tools button:hover { color: #f26c1c; }
+    .module-tools svg { display: block; margin: auto; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+    .module:first-child .move-up, .module:last-child .move-down { opacity: 0.3; pointer-events: none; }
+
+    #addModule button {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #4a4f57;
+      border-radius: 8px;
+      background: #2a2d34;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    #addModule button:hover { border-color: #f26c1c; }
+    #moduleList { display: grid; gap: 4px; margin-top: 4px; }
+    #moduleList[hidden] { display: none; }
+    .rotation {
+      --slot: 72px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
     .arrow { color: #f26c1c; font-size: 24px; }
+    .rotation .arrow { width: 14px; line-height: var(--slot); text-align: center; }
+    .position { width: var(--slot); }
     .slot {
-      flex: 0 1 72px;
-      min-width: 0;
-      aspect-ratio: 1;
+      height: var(--slot);
       border: 2px dashed #4a4f57;
       border-radius: 12px;
       background: #2a2d34;
     }
     .slot.filled { border-style: solid; }
+    .position.drag-over .slot { border-color: #f26c1c; }
 
-    /* Turns run left to right and wrap; each arrow stays attached to the turn before it. */
-    #turns { display: flex; flex-wrap: wrap; gap: 8px 4px; }
+    /* Extra dolls: small heads overlapping the bottom edge of the slot, up to 3 per row (4 make 2 x 2).
+       One or two are shown larger. */
+    .extras {
+      --small: calc(var(--slot) * 0.38);
+      --columns: 3;
+      --width: calc(var(--columns) * (var(--small) + 2px) - 1px);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 2px;
+      width: var(--width);
+      margin: calc(var(--slot) * -0.16) 0 0 calc((var(--slot) - var(--width)) / 2);
+    }
+    .extras.pairs { --columns: 2; }
+    .extras.large { --columns: 2; --small: calc(var(--slot) * 0.58); }
+
+    /* Turns run left to right and wrap; the room for each arrow stays attached to the turn before it. */
+    .turns { position: relative; display: flex; flex-wrap: wrap; gap: 16px 4px; }
     .step { display: flex; align-items: center; gap: 4px; max-width: 100%; }
-    .step .arrow { font-size: 16px; }
+    .turn-gap { width: 10px; }   /* room for the arrow, which is drawn in .lines */
     .turn {
-      min-width: 52px;
-      min-height: 52px;
+      min-width: 48px;
+      min-height: 48px;
       padding: 2px;
       display: flex;
       flex-wrap: wrap;
@@ -90,11 +158,58 @@
       border-radius: 10px;
       background: #2a2d34;
     }
-    .turn .skill { width: 44px; height: 44px; border-radius: 6px; background: #1a1b1e; }
+    .turn .skill { width: 40px; height: 40px; border-radius: 6px; background: #1a1b1e; }
     .skill { cursor: grab; }
 
-    /* Right: placeholder group, search, all dolls */
+    /* Loop: everything after it is faded, and there is room under each row for the arrow and buttons. */
+    .turns.looped { row-gap: 30px; padding-bottom: 22px; }
+    .preview .turns.looped { row-gap: 23px; padding-bottom: 14px; }
+    .step.after, .skill.after, .lines .after { opacity: 0.5; }
+    .lines { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+    .lines .line { fill: none; stroke: #f26c1c; stroke-width: 1.5; }
+    .lines .tip { fill: #f26c1c; }
+    .loop-tools { position: absolute; display: flex; gap: 4px; transform: translateX(-50%); }
+    .loop-tools button {
+      width: 20px;
+      height: 16px;
+      padding: 0;
+      border: 1px solid #4a4f57;
+      border-radius: 4px;
+      background: #2a2d34;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .loop-tools button:hover { border-color: #f26c1c; }
+    .loop-tools button:disabled { opacity: 0.3; pointer-events: none; }
+
+    /* Right: tabs */
     #panel { flex: 1; min-width: min(320px, 100%); display: grid; gap: 16px; }
+    #tabs { display: flex; border-bottom: 1px solid #4a4f57; }
+    #tabs button {
+      flex: 1;
+      padding: 10px 4px;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      background: none;
+      color: #a9afb9;
+      font: inherit;
+      cursor: pointer;
+    }
+    #tabs button:hover { color: #fff; }
+    #tabs button[aria-selected="true"] { border-bottom-color: #f26c1c; color: #fff; font-weight: 700; }
+    .tab-content { display: grid; gap: 16px; }
+    .tab-content[hidden] { display: none; }
+    .note, #skills:empty::before { margin: 0; color: #a9afb9; }
+
+    /* Skills tab */
+    #skills { display: flex; flex-wrap: wrap; gap: 8px; }
+    #skills:empty::before { content: "Drag a doll onto the avatar to see its skills."; }
+    #skills img { width: 64px; height: 64px; border-radius: 8px; background: #2a2d34; }
+
+    /* Dolls tab: placeholder group, search, all dolls */
     .heads { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
     #group {
       min-height: 84px;
@@ -106,42 +221,86 @@
 
     .head { width: 64px; height: 64px; border-radius: 10px; background: #2a2d34; cursor: grab; }
     .slot .head { display: block; width: 100%; height: 100%; }
-    .head, .skill { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .extras .head { width: var(--small); height: var(--small); border: 1px solid #6b717b; border-radius: 6px; }
+    .head, .skill { -webkit-touch-callout: none; }
     .ghost { position: fixed; z-index: 10; margin: 0; opacity: 0.85; pointer-events: none; transform: translate(-50%, -50%); }
     .drag-over { border-color: #f26c1c !important; }
+
+    /* Preview: only the finished rotation, nothing editable */
+    .rotation-label { display: none; margin-bottom: -10px; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+    .preview .rotation-label:not(:empty) { display: block; }
+    .preview :is(#panel, .rotation-name, .module.off, .module-tools, #addModule, .loop-tools, .step.empty, .step.after, .skill.after, .step.last .turn-gap) { display: none; }
+    .saving #addModule { display: none; }
+    .preview :is(.head, .skill) { pointer-events: none; }
 
     @media (max-width: 600px) {
       body { padding: 12px; }
       main { gap: 24px; }
-      #middle, #panel { flex-basis: 100%; }
+      #panel { flex-basis: 100%; }
+    }
+    /* No room for the buttons beside the card: put them in a row above it. */
+    @media (max-width: 980px) {
+      #tools { width: 100%; margin: 0; display: flex; }
+      #tools button { width: auto; padding: 8px 14px; }
+      #mode { display: flex; }
+      #mode button:first-child { border-radius: 8px 0 0 8px; }
+      #mode button:last-child { border-radius: 0 8px 8px 0; margin: 0 0 0 -1px; }
     }
   </style>
 </head>
 <body>
   <main>
-    <button id="saveImage" type="button">Save as image</button>
+    <div id="tools">
+      <button id="saveImage" type="button">Save as image</button>
+      <div id="mode" role="group" aria-label="Mode">
+        <button id="editMode" type="button" aria-pressed="true">Edit</button>
+        <button id="previewMode" type="button" aria-pressed="false">Preview</button>
+      </div>
+    </div>
 
-    <section id="mainDoll">
-      <div id="avatar"></div>
-      <div id="dollName">Drag a doll here</div>
-      <div id="skills"></div>
-    </section>
+    <div id="cardArea">
+      <div id="card">
+        <section id="mainDoll">
+          <div id="avatar"></div>
+          <div id="dollName">Drag a doll here</div>
+        </section>
 
-    <section id="middle">
-      <div id="rotation" aria-label="Doll rotation"></div>
-      <input id="rotationName" type="text" placeholder="Rotation name" aria-label="Rotation name">
-      <div id="turns" aria-label="Skill rotation"></div>
-    </section>
+        <section id="middle">
+          <div id="modules"></div>
+          <div id="addModule">
+            <button id="addButton" type="button" aria-label="Add module" aria-expanded="false" aria-controls="moduleList">+</button>
+            <div id="moduleList" hidden></div>
+          </div>
+        </section>
+      </div>
+    </div>
 
     <section id="panel">
-      <div>
-        <h2>Placeholder Group:</h2>
-        <div id="group" class="heads"></div>
+      <div id="tabs" role="tablist" aria-label="Panel">
+        <button type="button" role="tab" id="dollsTab" aria-controls="dollsContent" aria-selected="true">Dolls</button>
+        <button type="button" role="tab" id="skillsTab" aria-controls="skillsContent" aria-selected="false">Skills</button>
+        <button type="button" role="tab" id="keysTab" aria-controls="keysContent" aria-selected="false">Keys</button>
+        <button type="button" role="tab" id="weaponsTab" aria-controls="weaponsContent" aria-selected="false">Weapons</button>
       </div>
-      <input id="search" type="search" placeholder="Search dolls" aria-label="Search dolls">
-      <div>
-        <h2>Dolls:</h2>
-        <div id="dollList" class="heads"></div>
+      <div id="dollsContent" class="tab-content" role="tabpanel" aria-labelledby="dollsTab">
+        <div>
+          <h2>Placeholder Group:</h2>
+          <div id="group" class="heads"></div>
+        </div>
+        <input id="search" type="search" placeholder="Search dolls" aria-label="Search dolls">
+        <div>
+          <h2>Dolls:</h2>
+          <div id="dollList" class="heads"></div>
+        </div>
+      </div>
+      <div id="skillsContent" class="tab-content" role="tabpanel" aria-labelledby="skillsTab" hidden>
+        <div id="skills"></div>
+      </div>
+      <div id="keysContent" class="tab-content" role="tabpanel" aria-labelledby="keysTab" hidden>
+        <p class="note">Nothing here yet.</p>
+      </div>
+      <div id="weaponsContent" class="tab-content" role="tabpanel" aria-labelledby="weaponsTab" hidden>
+        <p class="note">Nothing here yet.</p>
       </div>
     </section>
   </main>
@@ -228,25 +387,23 @@
     const attackIcon = ({ weapon }) => `img/skills/Skill_Attack_${weapon}.png`;
     const activeIcon = ({ doll, rarity }, n) => `img/skills/Skill_${doll}${rarity}_Active_${n}.png`;
 
+    const LOOP_ICON = "img/skills/loop.png";
+
     const dollName = document.getElementById("dollName");
     const avatar = document.getElementById("avatar");
     const skills = document.getElementById("skills");
-    const rotation = document.getElementById("rotation");
-    const rotationName = document.getElementById("rotationName");
-    const turnRow = document.getElementById("turns");
     const group = document.getElementById("group");
     const search = document.getElementById("search");
     const dollList = document.getElementById("dollList");
 
     const SLOT_COUNT = 5;
+    const MAX_EXTRAS = 6;
     const TURN_COUNT = 7;
     const sorted = [...characters].sort((a, b) => a.name.localeCompare(b.name));
 
     let mainDoll = null;                               // doll dropped on the avatar
     let groupDolls = [];                               // dolls dragged into the group
-    const rotationDolls = Array(SLOT_COUNT).fill(null);
-    const turnSkills = Array.from({ length: TURN_COUNT }, () => []);
-    // While dragging: { type: "head", character, slot } or { type: "skill", skill, turn }
+    // While dragging: { type: "head", character, inRotation } or { type: "skill", skill }, plus onRemove if it can be removed
     let dragged = null;
 
     function makeImage(src, alt) {
@@ -264,24 +421,27 @@
 
       skills.replaceChildren(
         ...[0, ...character.skills].map((n) => makeSkill({ character, n })),
+        makeSkill({ loop: true }),
       );
     }
 
-    // Draggable head. slot is set only for heads that sit in a rotation slot.
-    function makeHead(character, { slot = null, onRemove = null } = {}) {
+    // Draggable head. inRotation is set only for heads that sit in a rotation slot.
+    function makeHead(character, { inRotation = false, onRemove = null } = {}) {
       const img = makeImage(avatarHead(character), character.name);
       img.className = "head";
-      return makeDraggable(img, { type: "head", character, slot }, onRemove);
+      return makeDraggable(img, { type: "head", character, inRotation }, onRemove);
     }
 
-    // Draggable skill icon. skill is { character, n }, where n = 0 is the weapon attack. turn is set only for icons that sit in a turn.
-    function makeSkill(skill, { turn = null, onRemove = null } = {}) {
+    // Draggable skill icon. skill is { character, n }, where n = 0 is the weapon attack, or
+    // { loop: true, target }, where target is the earlier skill the loop goes back to.
+    function makeSkill(skill, { onRemove = null } = {}) {
       const { character, n } = skill;
-      const img = n === 0
-        ? makeImage(attackIcon(character), `${character.name}: ${character.weapon} attack`)
-        : makeImage(activeIcon(character, n), `${character.name}: active skill ${n}`);
+      let img;
+      if (skill.loop) img = makeImage(LOOP_ICON, "Loop");
+      else if (n === 0) img = makeImage(attackIcon(character), `${character.name}: ${character.weapon} attack`);
+      else img = makeImage(activeIcon(character, n), `${character.name}: active skill ${n}`);
       img.className = "skill";
-      return makeDraggable(img, { type: "skill", skill, turn }, onRemove);
+      return makeDraggable(img, { type: "skill", skill }, onRemove);
     }
 
     function makeDraggable(img, data, onRemove) {
@@ -308,7 +468,7 @@
     }
 
     // Accepts only drags of the given type ("head" or "skill").
-    const dropZones = [];
+    let dropZones = [];
     function makeDropZone(element, type, onDrop) {
       dropZones.push({ element, type, onDrop });
     }
@@ -348,11 +508,14 @@
     });
 
     // Touch: hold an icon briefly to pick it up; moving sooner scrolls the page as usual.
-    // While dragging near the top or bottom edge the page scrolls by itself.
+    // While dragging near the top or bottom edge the page scrolls by itself,
+    // and so does the card near its left or right edge.
     const HOLD_MS = 200;
     const MOVE_TOLERANCE = 10;
     const EDGE = 80;
     const SCROLL_STEP = 12;
+    const SIDE_EDGE = 40;
+    const cardArea = document.getElementById("cardArea");
     let touching = false;
 
     function enableTouchDrag(img, data) {
@@ -373,6 +536,11 @@
         if (!ghost) return;
         if (point.clientY < EDGE) window.scrollBy(0, -SCROLL_STEP);
         else if (point.clientY > window.innerHeight - EDGE) window.scrollBy(0, SCROLL_STEP);
+        const area = cardArea.getBoundingClientRect();
+        if (point.clientY > area.top && point.clientY < area.bottom) {
+          if (point.clientX < area.left + SIDE_EDGE) cardArea.scrollBy(-SCROLL_STEP, 0);
+          else if (point.clientX > area.right - SIDE_EDGE) cardArea.scrollBy(SCROLL_STEP, 0);
+        }
         follow();
         requestAnimationFrame(autoScroll);
       }
@@ -446,70 +614,392 @@
       );
     }
 
-    const slots = rotationDolls.map((_, i) => {
-      const slot = document.createElement("div");
-      slot.className = "slot";
-      makeDropZone(slot, "head", ({ character, slot: from }) => {
-        // Moving between slots swaps them. A doll dragged in from a list is
-        // removed from its old slot, so each doll is in the rotation only once.
-        if (from !== null) rotationDolls[from] = rotationDolls[i];
-        else if (rotationDolls.includes(character)) rotationDolls[rotationDolls.indexOf(character)] = null;
-        rotationDolls[i] = character;
-        renderRotation();
-      });
-      if (i > 0) rotation.append(makeArrow());
-      rotation.append(slot);
-      return slot;
-    });
-
-    function renderRotation() {
-      slots.forEach((slot, i) => {
-        const character = rotationDolls[i];
-        slot.classList.toggle("filled", character !== null);
-        slot.replaceChildren(...(character ? [makeHead(character, {
-          slot: i,
-          onRemove: () => {
-            rotationDolls[i] = null;
-            renderRotation();
-          },
-        })] : []));
-      });
-      saveToUrl();
+    function makeBox(className, ...children) {
+      const box = document.createElement("div");
+      box.className = className;
+      box.append(...children);
+      return box;
     }
 
-    const turns = turnSkills.map((_, i) => {
-      const turn = document.createElement("div");
-      turn.className = "turn";
-      turn.title = `Turn ${i + 1}`;
-      makeDropZone(turn, "skill", ({ skill, turn: from }, target) => {
-        // Dropping on an icon inserts before it, dropping elsewhere adds to the end.
-        const before = turnSkills[i][[...turn.children].indexOf(target)];
-        if (before === skill) return;
-        // Moving between turns moves the icon; dragging from the doll copies it in.
-        if (from !== null) turnSkills[from].splice(turnSkills[from].indexOf(skill), 1);
-        const at = before ? turnSkills[i].indexOf(before) : turnSkills[i].length;
-        turnSkills[i].splice(at, 0, { ...skill });
-        renderTurns();
-      });
-      const step = document.createElement("div");
-      step.className = "step";
-      step.append(turn);
-      if (i < TURN_COUNT - 1) step.append(makeArrow());
-      turnRow.append(step);
-      return turn;
-    });
+    function makeSvg(tag, className) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      element.setAttribute("class", className);
+      return element;
+    }
 
-    function renderTurns() {
-      turns.forEach((turn, i) => {
-        turn.replaceChildren(...turnSkills[i].map((skill) => makeSkill(skill, {
-          turn: i,
-          onRemove: () => {
-            turnSkills[i].splice(turnSkills[i].indexOf(skill), 1);
-            renderTurns();
-          },
-        })));
+    // Each kind of module is a function that returns:
+    //   parts   the elements to show
+    //   clear   empties it
+    //   encode  returns its content as text for the URL (without "_", which separates modules)
+    //   decode  fills it from that text, ignoring anything that doesn't match
+    //   relayout  optional, called when the preview is toggled
+
+    // 5 slots, each with one big doll and up to 6 extras.
+    // URL: doll ids in base 36, "." between slots, "-" between the big doll and its extras.
+    function characterRotation() {
+      const slotDolls = Array.from({ length: SLOT_COUNT }, () => []);   // per slot: big doll first, then the extras
+      const row = makeBox("rotation");
+
+      function removeDoll(character) {
+        slotDolls.forEach((dolls) => {
+          if (dolls.includes(character)) dolls.splice(dolls.indexOf(character), 1);
+        });
+      }
+
+      const slots = slotDolls.map((dolls, i) => {
+        const slot = makeBox("slot");
+        const position = makeBox("position", slot, makeBox("extras"));
+        makeDropZone(position, "head", ({ character, inRotation, onRemove }) => {
+          // The first doll is the big one, later ones are added as extras. A doll is
+          // in a rotation only once, so it leaves its old place.
+          if (dolls.includes(character) || dolls.length > MAX_EXTRAS) return;
+          if (inRotation) onRemove();
+          removeDoll(character);
+          dolls.push(character);
+          render();
+        });
+        if (i > 0) row.append(makeArrow());
+        row.append(position);
+        return slot;
       });
-      saveToUrl();
+
+      // If the big doll is removed, the first extra takes its place.
+      function render() {
+        slots.forEach((slot, i) => {
+          const [big, ...small] = slotDolls[i].map((character) => makeHead(character, {
+            inRotation: true,
+            onRemove: () => {
+              removeDoll(character);
+              render();
+            },
+          }));
+          const extras = slot.nextElementSibling;
+          slot.classList.toggle("filled", big !== undefined);
+          slot.replaceChildren(...(big ? [big] : []));
+          extras.classList.toggle("pairs", small.length === 4);
+          extras.classList.toggle("large", small.length <= 2);
+          extras.replaceChildren(...small);
+        });
+        saveToUrl();
+      }
+
+      return {
+        parts: [row],
+        clear() {
+          slotDolls.forEach((dolls) => { dolls.length = 0; });
+          render();
+        },
+        encode: () => slotDolls.map((dolls) => dolls.map((c) => c.id.toString(36)).join("-")).join(".").replace(/\.+$/, ""),
+        decode(text) {
+          text.split(".").slice(0, SLOT_COUNT).forEach((ids, i) => {
+            ids.split("-").forEach((id) => {
+              const character = findById(parseInt(id, 36));
+              if (!character || slotDolls.flat().includes(character)) return;
+              if (slotDolls[i].length <= MAX_EXTRAS) slotDolls[i].push(character);
+            });
+          });
+          render();
+        },
+      };
+    }
+
+    // A name and 7 turns with any number of skills.
+    // URL: skills with "." between turns, then "-" and the name. A digit is a skill of the selected
+    // doll (0 = weapon attack), a letter plus one more character is a skill of any other doll.
+    // "Z" plus a character is the loop and the position of the skill it goes back to.
+    function skillRotation() {
+      const turnSkills = Array.from({ length: TURN_COUNT }, () => []);
+      const row = makeBox("turns");
+      const label = makeBox("rotation-label");   // replaces the text field in the preview
+      const name = document.createElement("input");
+      name.className = "rotation-name";
+      name.type = "text";
+      name.placeholder = "Rotation name";
+      name.setAttribute("aria-label", "Rotation name");
+      name.addEventListener("input", () => setName(name.value));
+
+      function setName(value) {
+        if (name.value !== value) name.value = value;
+        label.textContent = value.trim();
+        saveToUrl();
+      }
+
+      const turns = turnSkills.map((skills, i) => {
+        const turn = makeBox("turn");
+        turn.title = `Turn ${i + 1}`;
+        makeDropZone(turn, "skill", ({ skill, onRemove }, target) => {
+          // Dropping on an icon inserts before it, dropping elsewhere adds to the end.
+          // The loop always goes after the skills already in the turn.
+          const before = skills[[...turn.children].indexOf(target)];
+          if (before === skill) return;
+          // An icon that already sits in a turn is moved; dragging from the doll copies it in.
+          // Removing it can reset the loop's target, so that is put back once the icon is in place.
+          const loop = findLoop();
+          const loopTarget = loop?.target;
+          onRemove?.();
+          const at = before && !skill.loop ? skills.indexOf(before) : skills.length;
+          const placed = onRemove ? skill : { ...skill };
+          if (placed.loop) removeLoops();   // a rotation has one loop
+          skills.splice(Math.min(at, skills.length), 0, placed);
+          if (loop) loop.target = loopTarget;
+          render();
+        });
+        const step = makeBox("step", turn);
+        if (i < TURN_COUNT - 1) step.append(makeBox("turn-gap"));
+        row.append(step);
+        return turn;
+      });
+
+      function removeLoops() {
+        turnSkills.forEach((skills) => {
+          const i = skills.findIndex((skill) => skill.loop);
+          if (i >= 0) skills.splice(i, 1);
+        });
+      }
+
+      const findLoop = () => turnSkills.flat().find((skill) => skill.loop);
+      const skillsBeforeLoop = () => turnSkills.flat().slice(0, turnSkills.flat().indexOf(findLoop()));
+
+      const lines = makeSvg("svg", "lines");
+      const earlier = makeLoopButton("<", "Loop to an earlier skill", -1);
+      const later = makeLoopButton(">", "Loop to a later skill", 1);
+      const loopTools = makeBox("loop-tools", earlier, later);
+
+      function makeLoopButton(text, title, step) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.title = title;
+        button.setAttribute("aria-label", title);
+        button.addEventListener("click", () => {
+          const before = skillsBeforeLoop();
+          const loop = findLoop();
+          loop.target = before[before.indexOf(loop.target) + step] ?? loop.target;
+          render();
+        });
+        return button;
+      }
+
+      function render() {
+        const loop = findLoop();
+        const loopTurn = turnSkills.findIndex((skills) => skills.includes(loop));
+        if (loop) {
+          const before = skillsBeforeLoop();
+          if (!before.includes(loop.target)) loop.target = before[0];
+          earlier.disabled = before.length === 0 || loop.target === before[0];
+          later.disabled = before.length === 0 || loop.target === before.at(-1);
+        }
+        const last = loop ? loopTurn : turnSkills.findLastIndex((skills) => skills.length > 0);
+        turns.forEach((turn, i) => {
+          const skills = turnSkills[i];
+          const step = turn.parentElement.classList;
+          // Used by the preview, which hides empty turns, the arrow after the last one and everything after a loop.
+          step.toggle("empty", skills.length === 0);
+          step.toggle("last", i === last);
+          step.toggle("after", loop !== undefined && i > loopTurn);
+          turn.replaceChildren(...skills.map((skill, k) => {
+            const img = makeSkill(skill, {
+              onRemove: () => {
+                skills.splice(skills.indexOf(skill), 1);
+                render();
+              },
+            });
+            img.classList.toggle("after", i === loopTurn && k > skills.indexOf(loop));
+            return img;
+          }));
+        });
+        row.classList.toggle("looped", loop !== undefined);
+        drawLines();
+        saveToUrl();
+      }
+
+      // Draws the arrows between turns and the loop's arrow and buttons. Depends on the layout,
+      // so it also runs when the preview is toggled.
+      function drawLines() {
+        loopTools.remove();
+        lines.replaceChildren();
+        row.append(lines);
+        const origin = row.getBoundingClientRect();
+        const loop = findLoop();
+
+        // Position of a turn. A step is as tall as its whole row, so its bottom is the row's bottom.
+        const place = (turn) => {
+          const box = turn.getBoundingClientRect();
+          return {
+            left: box.left - origin.left,
+            right: box.right - origin.left,
+            middle: box.top + box.height / 2 - origin.top,
+            bottom: box.bottom - origin.top,
+            rowBottom: turn.parentElement.getBoundingClientRect().bottom - origin.top,
+          };
+        };
+        const drawArrow = (className, path, tipPath) => {
+          const arrow = makeSvg("g", className);
+          const line = makeSvg("path", "line");
+          const tip = makeSvg("path", "tip");
+          line.setAttribute("d", path);
+          tip.setAttribute("d", tipPath);
+          arrow.append(line, tip);
+          lines.append(arrow);
+        };
+
+        // From each turn to the next one shown. To a new row it goes through the space between
+        // the rows, below the loop's line.
+        const shown = turns.filter((turn) => turn.getClientRects().length > 0);
+        const rowGap = parseFloat(getComputedStyle(row).rowGap);
+        const loopTurn = turnSkills.findIndex((skills) => skills.includes(loop));
+        shown.slice(1).forEach((turn, i) => {
+          const from = place(shown[i]);
+          const to = place(turn);
+          const sameRow = from.rowBottom === to.rowBottom;
+          const wrap = sameRow ? "" : `H${from.right + 9} V${from.rowBottom + rowGap - 6} H-12 V${to.middle}`;
+          drawArrow(
+            loop && turns.indexOf(shown[i]) >= loopTurn ? "after" : "next",
+            `M${from.right + 2} ${from.middle} ${wrap} H${to.left - 8}`,
+            `M${to.left - 2} ${to.middle} l-7 -4 v8 z`,
+          );
+        });
+
+        if (!loop) return;
+        const find = (skill) => {
+          const i = turnSkills.findIndex((skills) => skills.includes(skill));
+          const icon = turns[i].children[turnSkills[i].indexOf(skill)].getBoundingClientRect();
+          return { ...place(turns[i]), x: icon.left + icon.width / 2 - origin.left };
+        };
+        const at = find(loop);
+        loopTools.style.left = `${at.x}px`;
+        loopTools.style.top = `${at.rowBottom + 3}px`;
+        row.append(loopTools);
+        if (!loop.target) return;
+
+        const LANE = 11;       // distance of the line below a row
+        const GUTTER = -19;    // where the line passes rows when it goes back to an earlier one
+        const from = find(skillsBeforeLoop().at(-1));
+        const to = find(loop.target);
+        if (from.x === to.x && from.rowBottom === to.rowBottom) {   // loops to itself
+          from.x += 9;
+          to.x -= 9;
+        }
+        const fromLane = from.rowBottom + LANE;
+        const toLane = to.rowBottom + LANE;
+        const back = fromLane === toLane ? "" : `H${GUTTER} V${toLane}`;
+        drawArrow(
+          "loop-line",
+          `M${from.x} ${from.bottom + 2} V${fromLane} ${back} H${to.x} V${to.bottom + 7}`,
+          `M${to.x} ${to.bottom + 1} l4 7 h-8 z`,
+        );
+      }
+
+      return {
+        parts: [name, label, row],
+        relayout: drawLines,
+        clear() {
+          turnSkills.forEach((skills) => { skills.length = 0; });
+          setName("");
+          render();
+        },
+        encode() {
+          const loopCode = ({ target }) => LOOP_LETTER + CHARS[Math.min(Math.max(skillsBeforeLoop().indexOf(target), 0), CHARS.length - 1)];
+          const skills = turnSkills.map((turn) => turn.map((skill) => (skill.loop ? loopCode(skill) : encodeSkill(skill))).join("")).join(".").replace(/\.+$/, "");
+          return name.value ? `${skills}-${escapeText(name.value)}` : skills;
+        },
+        decode(text) {
+          const [skills, ...rest] = text.split("-");
+          skills.split(".").slice(0, TURN_COUNT).forEach((turn, i) => {
+            const codes = turn.match(/[0-9]|[a-zA-Z][a-zA-Z0-9]/g) ?? [];
+            for (const code of codes) {
+              const skill = code[0] === LOOP_LETTER ? { loop: true, position: CHARS.indexOf(code[1]) } : decodeSkill(code);
+              if (skill && !(skill.loop && findLoop())) turnSkills[i].push(skill);
+            }
+          });
+          const loop = findLoop();
+          if (loop) loop.target = skillsBeforeLoop()[loop.position];
+          setName(unescapeText(rest.join("-")));
+          render();
+        },
+      };
+    }
+
+    // The key is the module's letter in the URL: never change or reuse one.
+    const MODULE_TYPES = {
+      c: { label: "Character rotation", create: characterRotation },
+      s: { label: "Skill rotation", create: skillRotation },
+    };
+    const moduleBox = document.getElementById("modules");
+    const addButton = document.getElementById("addButton");
+    const moduleList = document.getElementById("moduleList");
+    let modules = [];   // in page order: { type, shown, element, clear, encode, decode }
+
+    function makeTool(className, title, path, onClick) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className;
+      button.title = title;
+      button.setAttribute("aria-label", title);
+      button.innerHTML = `<svg viewBox="0 0 12 12"><path d="${path}"/></svg>`;
+      button.addEventListener("click", onClick);
+      return button;
+    }
+
+    function addModule(type, { shown = true, data = "" } = {}) {
+      const { parts, ...rest } = MODULE_TYPES[type].create();
+      const module = { type, shown, ...rest };
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = shown;
+      checkbox.title = "Show in preview";
+      checkbox.setAttribute("aria-label", checkbox.title);
+      checkbox.addEventListener("change", () => {
+        module.shown = checkbox.checked;
+        module.element.classList.toggle("off", !module.shown);
+        saveToUrl();
+      });
+
+      function move(step) {
+        const i = modules.indexOf(module);
+        const other = modules[i + step];
+        if (!other) return;
+        modules[i] = other;
+        modules[i + step] = module;
+        if (step < 0) module.element.after(other.element);
+        else module.element.before(other.element);
+        saveToUrl();
+      }
+
+      function remove() {
+        modules = modules.filter((other) => other !== module);
+        dropZones = dropZones.filter(({ element }) => !module.element.contains(element));
+        module.element.remove();
+        saveToUrl();
+      }
+
+      module.element = makeBox("module", makeBox("module-content", ...parts), makeBox("module-tools",
+        checkbox,
+        makeTool("move-up", "Move up", "M2 8l4-4 4 4", () => move(-1)),
+        makeTool("move-down", "Move down", "M2 4l4 4 4-4", () => move(1)),
+        makeTool("delete", "Delete", "M2 2l8 8M10 2l-8 8", remove),
+      ));
+      module.element.classList.toggle("off", !shown);
+      modules.push(module);
+      moduleBox.append(module.element);
+      module.decode(data);
+    }
+
+    function toggleModuleList(open) {
+      moduleList.hidden = !open;
+      addButton.setAttribute("aria-expanded", open);
+    }
+    addButton.addEventListener("click", () => toggleModuleList(moduleList.hidden));
+    for (const [type, { label }] of Object.entries(MODULE_TYPES)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        addModule(type);
+        toggleModuleList(false);
+      });
+      moduleList.append(button);
     }
 
     function renderDollList() {
@@ -521,8 +1011,8 @@
       );
     }
 
-    makeDropZone(group, "head", ({ character, slot, onRemove }) => {
-      if (slot !== null) onRemove();   // dragged out of the rotation
+    makeDropZone(group, "head", ({ character, inRotation, onRemove }) => {
+      if (inRotation) onRemove();   // dragged out of the rotation
       if (!groupDolls.includes(character)) groupDolls.push(character);
       renderGroup();
     });
@@ -538,12 +1028,11 @@
 
     // URL format, kept short (the placeholder group is not saved):
     //   d  selected doll id, base 36
-    //   r  doll id per slot, base 36, "." between slots
-    //   n  rotation name
-    //   s  skills, "." between turns. A digit is a skill of the selected doll (0 = weapon attack),
-    //      a letter plus one more character is a skill of any other doll.
+    //   m  modules from top to bottom, "_" between them. Each is its type letter (upper case if
+    //      it is unchecked) followed by its content, see the module functions above.
     const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     const CHARS = LETTERS + "0123456789";
+    const LOOP_LETTER = "Z";   // doll skills would only reach it with ids above 315
 
     function encodeSkill({ character, n }) {
       if (character === mainDoll) return String(n);
@@ -562,80 +1051,106 @@
       return character && (n === 0 || character.skills.includes(n)) ? { character, n } : null;
     }
 
+    // Keeps "_" free as the module separator.
+    const escapeText = (text) => text.replaceAll("*", "*s").replaceAll("_", "*u");
+    const unescapeText = (text) => text.replaceAll("*u", "_").replaceAll("*s", "*");
+
     function saveToUrl() {
       const values = {
         d: mainDoll?.id.toString(36),
-        r: rotationDolls.map((c) => c?.id.toString(36) ?? "").join(".").replace(/\.+$/, ""),
-        s: turnSkills.map((turn) => turn.map(encodeSkill).join("")).join(".").replace(/\.+$/, ""),
-        n: rotationName.value,
+        m: modules.map(({ type, shown, encode }) => (shown ? type : type.toUpperCase()) + encode()).join("_"),
       };
       const url = new URL(location.href);
       url.search = new URLSearchParams(Object.entries(values).filter(([, value]) => value));
       history.replaceState(null, "", url);
     }
 
-    // Anything in the URL that doesn't match a known doll or skill is ignored.
+    // Anything in the URL that doesn't match a known doll, skill or module is ignored.
     function loadFromUrl() {
       const params = new URLSearchParams(location.search);
-      const list = (key) => (params.get(key) ?? "").split(".");
-
-      rotationName.value = params.get("n") ?? "";
+      let saved = params.get("m");
+      if (saved === null && ["r", "s", "n"].some((key) => params.has(key))) {
+        // Link from before modules: one character rotation and one skill rotation.
+        const [r, s, n] = ["r", "s", "n"].map((key) => params.get(key) ?? "");
+        saved = `c${r}_s${s}-${escapeText(n)}`;
+      }
       const selected = findById(parseInt(params.get("d"), 36));
-      list("r").slice(0, SLOT_COUNT).forEach((id, i) => {
-        const character = findById(parseInt(id, 36));
-        if (!rotationDolls.includes(character)) rotationDolls[i] = character;
-      });
       if (selected) selectDoll(selected);
-      list("s").slice(0, TURN_COUNT).forEach((turn, i) => {
-        const codes = turn.match(/[0-9]|[a-zA-Z][a-zA-Z0-9]/g) ?? [];
-        turnSkills[i].push(...codes.map(decodeSkill).filter(Boolean));
-      });
-      renderRotation();
-      renderTurns();
+      for (const text of (saved ?? "").split("_")) {
+        const type = text.charAt(0).toLowerCase();
+        if (Object.hasOwn(MODULE_TYPES, type)) addModule(type, { shown: text[0] === type, data: text.slice(1) });
+      }
     }
 
     makeDropZone(avatar, "head", ({ character }) => {
       if (character === mainDoll) return;
-      // Switching to another doll starts a new rotation; the first pick keeps what's there.
-      if (mainDoll) {
-        rotationDolls.fill(null);
-        turnSkills.forEach((turn) => { turn.length = 0; });
-        rotationName.value = "";
-      }
+      // Switching to another doll empties the modules; the first pick keeps what's there.
+      const switching = mainDoll !== null;
       selectDoll(character);
-      renderRotation();
-      renderTurns();
+      if (switching) modules.forEach((module) => module.clear());
+      saveToUrl();
     });
-    rotationName.addEventListener("input", saveToUrl);
     search.addEventListener("input", renderDollList);
 
-    // Draws the avatar, skills and both rotations to a canvas, copying their position
-    // and style from the page. The save button and the right panel are left out.
+    const tabs = [...document.querySelectorAll("#tabs button")];
+    tabs.forEach((tab) => tab.addEventListener("click", () => {
+      tabs.forEach((other) => {
+        other.setAttribute("aria-selected", other === tab);
+        document.getElementById(other.getAttribute("aria-controls")).hidden = other !== tab;
+      });
+    }));
+
+    const editMode = document.getElementById("editMode");
+    const previewMode = document.getElementById("previewMode");
+
+    function setPreview(on) {
+      document.body.classList.toggle("preview", on);
+      editMode.setAttribute("aria-pressed", !on);
+      previewMode.setAttribute("aria-pressed", on);
+      modules.forEach((module) => module.relayout?.());
+    }
+    editMode.addEventListener("click", () => setPreview(false));
+    previewMode.addEventListener("click", () => setPreview(true));
+
+    const card = document.getElementById("card");
+
+    // Draws the card to a canvas, copying positions and styles from the page. Anything hidden is left out.
     async function renderImage() {
       const SCALE = 2;
-      const PADDING = 24;
-      const parts = [document.getElementById("mainDoll"), document.getElementById("middle")];
-      const images = parts.flatMap((part) => [...part.querySelectorAll("img")]);
+      const isVisible = (element) => element.getClientRects().length > 0;
+      const images = [...card.querySelectorAll("img")].filter(isVisible);
       await Promise.all(images.filter((img) => !img.complete).map((img) => new Promise((resolve) => {
         img.addEventListener("load", resolve);
         img.addEventListener("error", resolve);
       })));
 
-      const rects = parts.map((part) => part.getBoundingClientRect());
-      const left = Math.min(...rects.map((r) => r.left)) - PADDING;
-      const top = Math.min(...rects.map((r) => r.top)) - PADDING;
-      const width = Math.max(...rects.map((r) => r.right)) + PADDING - left;
-      const height = Math.max(...rects.map((r) => r.bottom)) + PADDING - top;
+      // Measured without the + button. Nothing below waits, so the page never shows this state.
+      document.body.classList.add("saving");
+      const origin = card.getBoundingClientRect();
+      const rectOf = (element) => {
+        const r = element.getBoundingClientRect();
+        return {
+          left: r.left - origin.left,
+          top: r.top - origin.top,
+          width: r.width,
+          height: r.height,
+        };
+      };
+      const { width, height } = rectOf(card);
 
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(width * SCALE);
       canvas.height = Math.round(height * SCALE);
       const ctx = canvas.getContext("2d");
       ctx.scale(SCALE, SCALE);
-      ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
-      ctx.fillRect(0, 0, width, height);
-      ctx.translate(-left, -top);
       ctx.textBaseline = "middle";
+
+      const alphaOf = (element) => {
+        let alpha = 1;
+        for (let e = element; e !== card; e = e.parentElement) alpha *= Number(getComputedStyle(e).opacity);
+        return alpha;
+      };
+      const all = (selector) => [...card.querySelectorAll(selector)].filter(isVisible);
 
       const roundedPath = (r, radius, inset = 0) => {
         ctx.beginPath();
@@ -644,7 +1159,8 @@
 
       function drawBox(element) {
         const style = getComputedStyle(element);
-        const rect = element.getBoundingClientRect();
+        const rect = rectOf(element);
+        ctx.globalAlpha = alphaOf(element);
         const radius = parseFloat(style.borderTopLeftRadius);
         const border = parseFloat(style.borderTopWidth);
         roundedPath(rect, radius);
@@ -661,19 +1177,22 @@
 
       function drawPicture(img) {
         if (!img.naturalWidth) return;
-        const rect = img.getBoundingClientRect();
+        const rect = rectOf(img);
         const clip = img.parentElement === avatar ? avatar : img;
+        const border = parseFloat(getComputedStyle(img).borderTopWidth);
+        ctx.globalAlpha = alphaOf(img);
         ctx.save();
-        roundedPath(clip.getBoundingClientRect(), parseFloat(getComputedStyle(clip).borderTopLeftRadius));
+        roundedPath(rectOf(clip), parseFloat(getComputedStyle(clip).borderTopLeftRadius), border);
         ctx.clip();
-        ctx.drawImage(img, rect.left, rect.top, rect.width, rect.height);
+        ctx.drawImage(img, rect.left + border, rect.top + border, rect.width - 2 * border, rect.height - 2 * border);
         ctx.restore();
       }
 
       function drawText(element, text, align) {
         const style = getComputedStyle(element);
-        const rect = element.getBoundingClientRect();
+        const rect = rectOf(element);
         const start = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+        ctx.globalAlpha = alphaOf(element);
         ctx.save();
         ctx.beginPath();
         ctx.rect(rect.left, rect.top, rect.width, rect.height);
@@ -681,18 +1200,50 @@
         ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         ctx.fillStyle = style.color;
         ctx.textAlign = align;
-        ctx.fillText(text, align === "center" ? rect.left + rect.width / 2 : rect.left + start, rect.top + rect.height / 2);
+        // Long doll names wrap between words, as they do on the page.
+        const lines = [];
+        for (const word of align === "center" ? text.split(" ") : [text]) {
+          const joined = lines.length ? `${lines.at(-1)} ${word}` : word;
+          if (lines.length && ctx.measureText(joined).width <= rect.width) lines[lines.length - 1] = joined;
+          else lines.push(word);
+        }
+        const x = align === "center" ? rect.left + rect.width / 2 : rect.left + start;
+        const lineHeight = rect.height / lines.length;
+        lines.forEach((line, i) => ctx.fillText(line, x, rect.top + lineHeight * (i + 0.5)));
         ctx.restore();
       }
 
-      [avatar, ...slots, rotationName, ...turns].forEach(drawBox);
+      drawBox(card);
+      [avatar, ...all(".slot, .rotation-name, .turn")].forEach(drawBox);
       images.forEach((img) => {
         if (img.parentElement !== avatar) drawBox(img);
         drawPicture(img);
       });
       if (mainDoll) drawText(dollName, mainDoll.name, "center");
-      drawText(rotationName, rotationName.value, "left");
-      document.querySelectorAll("#middle .arrow").forEach((arrow) => drawText(arrow, ">", "center"));
+      all(".rotation-name").forEach((name) => drawText(name, name.value, "left"));
+      all(".rotation-label").forEach((label) => drawText(label, label.textContent, "left"));
+      all(".arrow").forEach((arrow) => drawText(arrow, ">", "center"));
+      all(".lines").forEach((svg) => {
+        const { left, top } = rectOf(svg);
+        ctx.save();
+        ctx.translate(left, top);
+        ctx.setLineDash([]);
+        svg.querySelectorAll("path").forEach((path) => {
+          const style = getComputedStyle(path);
+          const shape = new Path2D(path.getAttribute("d"));
+          ctx.globalAlpha = alphaOf(path);
+          if (style.fill !== "none") {
+            ctx.fillStyle = style.fill;
+            ctx.fill(shape);
+          } else {
+            ctx.strokeStyle = style.stroke;
+            ctx.lineWidth = parseFloat(style.strokeWidth);
+            ctx.stroke(shape);
+          }
+        });
+        ctx.restore();
+      });
+      document.body.classList.remove("saving");
       return canvas;
     }
 
@@ -707,7 +1258,8 @@
         return;
       }
       const link = document.createElement("a");
-      const title = [mainDoll?.name, rotationName.value.trim()].filter(Boolean).join(" - ") || "rotation";
+      const names = [...document.querySelectorAll(".rotation-name")].map((name) => name.value.trim());
+      const title = [mainDoll?.name, names.find(Boolean)].filter(Boolean).join(" - ") || "rotation";
       link.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.png`;
       link.href = data;
       link.click();
