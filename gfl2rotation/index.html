@@ -158,13 +158,15 @@
       border-radius: 10px;
       background: #2a2d34;
     }
+    .icon { position: relative; display: flex; }
+    .count { position: absolute; right: 0; bottom: 0; padding: 0 3px; border-radius: 4px; background: #1a1b1e; font-size: 12px; font-weight: 700; line-height: 15px; pointer-events: none; }
     .turn .skill { width: 40px; height: 40px; border-radius: 6px; background: #1a1b1e; }
     .skill { cursor: grab; }
 
     /* Loop: everything after it is faded, and there is room under each row for the arrow and buttons. */
     .turns.looped { row-gap: 30px; padding-bottom: 22px; }
     .preview .turns.looped { row-gap: 23px; padding-bottom: 14px; }
-    .step.after, .skill.after, .lines .after { opacity: 0.5; }
+    .step.after, .icon.after, .lines .after { opacity: 0.5; }
     .lines { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
     .lines .line { fill: none; stroke: #f26c1c; stroke-width: 1.5; }
     .lines .tip { fill: #f26c1c; }
@@ -229,7 +231,7 @@
     /* Preview: only the finished rotation, nothing editable */
     .rotation-label { display: none; margin-bottom: -10px; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
     .preview .rotation-label:not(:empty) { display: block; }
-    .preview :is(#panel, .rotation-name, .module.off, .module-tools, #addModule, .loop-tools, .step.empty, .step.after, .skill.after, .step.last .turn-gap) { display: none; }
+    .preview :is(#panel, .rotation-name, .module.off, .module-tools, #addModule, .loop-tools, .step.empty, .step.after, .icon.after, .step.last .turn-gap) { display: none; }
     .saving #addModule { display: none; }
     .preview :is(.head, .skill) { pointer-events: none; }
 
@@ -403,7 +405,7 @@
 
     let mainDoll = null;                               // doll dropped on the avatar
     let groupDolls = [];                               // dolls dragged into the group
-    // While dragging: { type: "head", character, inRotation } or { type: "skill", skill }, plus onRemove if it can be removed
+    // While dragging: { type: "head", character, entry } or { type: "skill", skill }, plus onRemove if it can be removed
     let dragged = null;
 
     function makeImage(src, alt) {
@@ -425,11 +427,11 @@
       );
     }
 
-    // Draggable head. inRotation is set only for heads that sit in a rotation slot.
-    function makeHead(character, { inRotation = false, onRemove = null } = {}) {
+    // Draggable head. entry is set only for heads that sit in a rotation slot, see characterRotation.
+    function makeHead(character, { entry = null, onRemove = null } = {}) {
       const img = makeImage(avatarHead(character), character.name);
       img.className = "head";
-      return makeDraggable(img, { type: "head", character, inRotation }, onRemove);
+      return makeDraggable(img, { type: "head", character, entry }, onRemove);
     }
 
     // Draggable skill icon. skill is { character, n }, where n = 0 is the weapon attack, or
@@ -637,25 +639,20 @@
     // 5 slots, each with one big doll and up to 6 extras.
     // URL: doll ids in base 36, "." between slots, "-" between the big doll and its extras.
     function characterRotation() {
-      const slotDolls = Array.from({ length: SLOT_COUNT }, () => []);   // per slot: big doll first, then the extras
+      // Per slot: big doll first, then the extras. Each is an entry { character }, so that
+      // the same doll can be there several times.
+      const slotDolls = Array.from({ length: SLOT_COUNT }, () => []);
       const row = makeBox("rotation");
-
-      function removeDoll(character) {
-        slotDolls.forEach((dolls) => {
-          if (dolls.includes(character)) dolls.splice(dolls.indexOf(character), 1);
-        });
-      }
 
       const slots = slotDolls.map((dolls, i) => {
         const slot = makeBox("slot");
         const position = makeBox("position", slot, makeBox("extras"));
-        makeDropZone(position, "head", ({ character, inRotation, onRemove }) => {
-          // The first doll is the big one, later ones are added as extras. A doll is
-          // in a rotation only once, so it leaves its old place.
-          if (dolls.includes(character) || dolls.length > MAX_EXTRAS) return;
-          if (inRotation) onRemove();
-          removeDoll(character);
-          dolls.push(character);
+        makeDropZone(position, "head", ({ character, entry, onRemove }) => {
+          // The first doll is the big one, later ones are added as extras.
+          // A doll that already sits in a slot is moved, one from a list is copied in.
+          if (dolls.includes(entry) || dolls.length > MAX_EXTRAS) return;
+          if (entry) onRemove();
+          dolls.push({ character });
           render();
         });
         if (i > 0) row.append(makeArrow());
@@ -666,10 +663,10 @@
       // If the big doll is removed, the first extra takes its place.
       function render() {
         slots.forEach((slot, i) => {
-          const [big, ...small] = slotDolls[i].map((character) => makeHead(character, {
-            inRotation: true,
+          const [big, ...small] = slotDolls[i].map((entry) => makeHead(entry.character, {
+            entry,
             onRemove: () => {
-              removeDoll(character);
+              slotDolls[i].splice(slotDolls[i].indexOf(entry), 1);
               render();
             },
           }));
@@ -689,13 +686,12 @@
           slotDolls.forEach((dolls) => { dolls.length = 0; });
           render();
         },
-        encode: () => slotDolls.map((dolls) => dolls.map((c) => c.id.toString(36)).join("-")).join(".").replace(/\.+$/, ""),
+        encode: () => slotDolls.map((dolls) => dolls.map(({ character }) => character.id.toString(36)).join("-")).join(".").replace(/\.+$/, ""),
         decode(text) {
           text.split(".").slice(0, SLOT_COUNT).forEach((ids, i) => {
             ids.split("-").forEach((id) => {
               const character = findById(parseInt(id, 36));
-              if (!character || slotDolls.flat().includes(character)) return;
-              if (slotDolls[i].length <= MAX_EXTRAS) slotDolls[i].push(character);
+              if (character && slotDolls[i].length <= MAX_EXTRAS) slotDolls[i].push({ character });
             });
           });
           render();
@@ -728,19 +724,19 @@
         const turn = makeBox("turn");
         turn.title = `Turn ${i + 1}`;
         makeDropZone(turn, "skill", ({ skill, onRemove }, target) => {
-          // Dropping on an icon inserts before it, dropping elsewhere adds to the end.
-          // The loop always goes after the skills already in the turn.
-          const before = skills[[...turn.children].indexOf(target)];
-          if (before === skill) return;
+          // Dropped on itself: nothing to do.
+          const icon = [...turn.children].indexOf(target.closest(".icon"));
+          if (stacksOf(skills)[icon]?.includes(skill)) return;
           // An icon that already sits in a turn is moved; dragging from the doll copies it in.
           // Removing it can reset the loop's target, so that is put back once the icon is in place.
           const loop = findLoop();
           const loopTarget = loop?.target;
           onRemove?.();
-          const at = before && !skill.loop ? skills.indexOf(before) : skills.length;
           const placed = onRemove ? skill : { ...skill };
           if (placed.loop) removeLoops();   // a rotation has one loop
-          skills.splice(Math.min(at, skills.length), 0, placed);
+          // New icons go last, but a loop stays behind the skills of its turn.
+          const loopAt = skills.findIndex((other) => other.loop);
+          skills.splice(loopAt < 0 ? skills.length : loopAt, 0, placed);
           if (loop) loop.target = loopTarget;
           render();
         });
@@ -757,7 +753,24 @@
         });
       }
 
+      // Groups the same skill several times in a row into one stack, shown as one icon with x2, x3...
+      function stacksOf(skills) {
+        const stacks = [];
+        for (const skill of skills) {
+          const previous = stacks.at(-1)?.[0];
+          const same = previous && !skill.loop && previous.character === skill.character && previous.n === skill.n;
+          if (same) stacks.at(-1).push(skill);
+          else stacks.push([skill]);
+        }
+        return stacks;
+      }
+
       const findLoop = () => turnSkills.flat().find((skill) => skill.loop);
+      // The loop goes back to a stack, stored as the first skill of that stack.
+      function loopChoices() {
+        const before = skillsBeforeLoop();
+        return turnSkills.flatMap(stacksOf).filter(([first]) => before.includes(first));
+      }
       const skillsBeforeLoop = () => turnSkills.flat().slice(0, turnSkills.flat().indexOf(findLoop()));
 
       const lines = makeSvg("svg", "lines");
@@ -772,9 +785,9 @@
         button.title = title;
         button.setAttribute("aria-label", title);
         button.addEventListener("click", () => {
-          const before = skillsBeforeLoop();
+          const choices = loopChoices().map(([first]) => first);
           const loop = findLoop();
-          loop.target = before[before.indexOf(loop.target) + step] ?? loop.target;
+          loop.target = choices[choices.indexOf(loop.target) + step] ?? loop.target;
           render();
         });
         return button;
@@ -784,10 +797,11 @@
         const loop = findLoop();
         const loopTurn = turnSkills.findIndex((skills) => skills.includes(loop));
         if (loop) {
-          const before = skillsBeforeLoop();
-          if (!before.includes(loop.target)) loop.target = before[0];
-          earlier.disabled = before.length === 0 || loop.target === before[0];
-          later.disabled = before.length === 0 || loop.target === before.at(-1);
+          const choices = loopChoices();
+          const chosen = choices.findIndex((stack) => stack.includes(loop.target));
+          loop.target = choices[Math.max(chosen, 0)]?.[0];
+          earlier.disabled = chosen <= 0;
+          later.disabled = Math.max(chosen, 0) >= choices.length - 1;
         }
         const last = loop ? loopTurn : turnSkills.findLastIndex((skills) => skills.length > 0);
         turns.forEach((turn, i) => {
@@ -797,15 +811,21 @@
           step.toggle("empty", skills.length === 0);
           step.toggle("last", i === last);
           step.toggle("after", loop !== undefined && i > loopTurn);
-          turn.replaceChildren(...skills.map((skill, k) => {
-            const img = makeSkill(skill, {
+          turn.replaceChildren(...stacksOf(skills).map((stack) => {
+            const skill = stack.at(-1);   // dragging a stack takes one skill off it
+            const icon = makeBox("icon", makeSkill(skill, {
               onRemove: () => {
                 skills.splice(skills.indexOf(skill), 1);
                 render();
               },
-            });
-            img.classList.toggle("after", i === loopTurn && k > skills.indexOf(loop));
-            return img;
+            }));
+            if (stack.length > 1) {
+              const count = makeBox("count");
+              count.textContent = `x${stack.length}`;
+              icon.append(count);
+            }
+            icon.classList.toggle("after", i === loopTurn && skills.indexOf(skill) > skills.indexOf(loop));
+            return icon;
           }));
         });
         row.classList.toggle("looped", loop !== undefined);
@@ -863,7 +883,7 @@
         if (!loop) return;
         const find = (skill) => {
           const i = turnSkills.findIndex((skills) => skills.includes(skill));
-          const icon = turns[i].children[turnSkills[i].indexOf(skill)].getBoundingClientRect();
+          const icon = turns[i].children[stacksOf(turnSkills[i]).findIndex((stack) => stack.includes(skill))].getBoundingClientRect();
           return { ...place(turns[i]), x: icon.left + icon.width / 2 - origin.left };
         };
         const at = find(loop);
@@ -1011,8 +1031,8 @@
       );
     }
 
-    makeDropZone(group, "head", ({ character, inRotation, onRemove }) => {
-      if (inRotation) onRemove();   // dragged out of the rotation
+    makeDropZone(group, "head", ({ character, entry, onRemove }) => {
+      if (entry) onRemove();   // dragged out of the rotation
       if (!groupDolls.includes(character)) groupDolls.push(character);
       renderGroup();
     });
@@ -1223,6 +1243,10 @@
       all(".rotation-name").forEach((name) => drawText(name, name.value, "left"));
       all(".rotation-label").forEach((label) => drawText(label, label.textContent, "left"));
       all(".arrow").forEach((arrow) => drawText(arrow, ">", "center"));
+      all(".count").forEach((count) => {
+        drawBox(count);
+        drawText(count, count.textContent, "center");
+      });
       all(".lines").forEach((svg) => {
         const { left, top } = rectOf(svg);
         ctx.save();
